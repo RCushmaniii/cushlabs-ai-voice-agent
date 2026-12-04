@@ -29,7 +29,7 @@ node "C:/Users/Robert Cushman/Projects/operating-system/scripts/validate-capabil
 different facts. An approval can be granted and still unusable by a paying client. Only
 `reachable_by: any_client` makes a capability sellable.
 
-Deep-dive how-to docs in this repo stay where they are — the registry owns *state*, not procedure.
+Deep-dive how-to docs in this repo stay where they are — the registry owns _state_, not procedure.
 
 ---
 
@@ -90,11 +90,28 @@ pnpm start
 ## Environment Variables
 
 See `.env` on VPS at `~/apps/cushlabs-prod-server/.env.voice-agent`. Key vars include:
+
 - Vapi API credentials
 - Anthropic API key
 - Google Calendar OAuth credentials
 - Neon Postgres connection string
 - Upstash Redis REST URL + token
+
+### Vapi keys — rotated and locked down 2026-12-04 (read before adding an assistant or a page)
+
+- **The public key is restricted** to origin `https://voice.cushlabs.ai`, to the 9 assistants that
+  existed on 2026-12-04, and refuses transient (inline) assistants. A new assistant, or the widget
+  embedded on any other origin (including localhost), gets a 403 from Vapi until it is added to the
+  public key's restrictions (`PATCH https://api.vapi.ai/token/{id}` with the private key, field
+  `restrictions.allowedAssistantIds` / `allowedOrigins`). Re-send the full arrays; the PATCH replaces them.
+- **Why:** the original private key was hardcoded in commit `88cafb5` (2026-02-28). PR #31 removed
+  it from the code in June, but this repo is public and git history kept it, so it stayed usable for
+  9 months. On 2026-12-02 someone scripted 15 web calls, some with inline gpt-4o-mini assistants;
+  all failed and cost $0.05. The key was rotated 2026-12-04 and the old one deleted (now returns 401).
+- **Never hardcode a fallback value for a key in a script.** Removing it later does not remove it
+  from history. `VAPI_API_KEY` and `VAPI_API_PRIVATE_KEY` hold the same private key.
+- The `CARTESIA_API_KEY` in the env is dead (Cartesia returns 401) and nothing at runtime uses it:
+  Vapi voices come from Vapi's own Cartesia account.
 
 ## Production Deployment — Hetzner VPS
 
@@ -127,8 +144,13 @@ ssh deploy@178.156.192.117 'docker logs -f voice-agent'
 ### Vitals
 
 Add to HTML pages:
+
 ```html
-<script src="https://vitals.cushlabs.ai/tracker.js" data-site="voice" defer></script>
+<script
+  src="https://vitals.cushlabs.ai/tracker.js"
+  data-site="voice"
+  defer
+></script>
 ```
 
 ## Known Issues
