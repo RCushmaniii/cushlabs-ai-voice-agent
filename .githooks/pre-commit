@@ -1,0 +1,41 @@
+#!/bin/sh
+# Blocks a commit whose staged changes contain a credential.
+#
+# Installed by the `prepare` script in package.json (runs on `pnpm install`),
+# which points core.hooksPath at this directory. Targets POSIX sh; on Windows
+# git runs it with the sh that ships with Git for Windows.
+#
+# This repo is public. A key committed here is exposed the moment it is pushed
+# and stays in history after it is removed from the code, which is exactly what
+# happened with commit 88cafb5.
+
+GITLEAKS=gitleaks
+if ! command -v "$GITLEAKS" >/dev/null 2>&1; then
+  # winget updates PATH only for shells started after the install, so look in
+  # the two places it can put the binary before giving up.
+  for candidate in \
+    "$LOCALAPPDATA"/Microsoft/WinGet/Links/gitleaks.exe \
+    "$LOCALAPPDATA"/Microsoft/WinGet/Packages/Gitleaks.Gitleaks_*/gitleaks.exe; do
+    if [ -x "$candidate" ]; then
+      GITLEAKS=$candidate
+      break
+    fi
+  done
+fi
+
+if ! command -v "$GITLEAKS" >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed, so this commit cannot be checked for credentials." >&2
+  echo "  Windows:  winget install --id Gitleaks.Gitleaks -e" >&2
+  echo "  macOS:    brew install gitleaks" >&2
+  echo "  Other:    https://github.com/gitleaks/gitleaks/releases" >&2
+  exit 1
+fi
+
+if ! "$GITLEAKS" git --pre-commit --staged --redact --no-banner --exit-code 1 .; then
+  echo "" >&2
+  echo "pre-commit: commit blocked, a staged change looks like a credential." >&2
+  echo "  Read it from the environment instead (process.env.NAME) and keep the value in .env." >&2
+  echo "  If it is a real key that has already been saved anywhere, rotate it." >&2
+  echo "  A genuine false positive goes in .gitleaks.toml as an allowlist entry with a reason." >&2
+  exit 1
+fi
