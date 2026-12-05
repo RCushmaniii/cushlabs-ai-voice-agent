@@ -7,6 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --experimental-vm-modules --test test/*.test.js",
+    "prepare": "node -e \"try{require('node:child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\"",
+    "secrets:scan": "gitleaks git --log-opts=--all --redact --no-banner .",
     "seo:indexnow": "node scripts/seo/indexnow-submit.mjs",
     "seo:gsc": "node scripts/seo/gsc-submit-urls.mjs --sitemap",
     "seo:gsc:url": "node scripts/seo/gsc-submit-urls.mjs --url",

@@ -1,6 +1,11 @@
 node_modules/
+# Every env file is ignored, including backups and per-environment copies.
+# Only the template is tracked.
 .env
-.env.local
+.env.*
+!.env.example
+*.pem
+*.key
 *.log
 dist/
 .DS_Store

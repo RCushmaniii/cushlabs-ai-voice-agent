@@ -1,0 +1,19 @@
+# Known findings in history, accepted on 2026-12-05. Fingerprints only, no values.
+#
+# Every entry below is one of two keys that are dead at the provider:
+#   - the Vapi private key first committed 2026-02-23, rotated and deleted 2026-12-04 (Vapi returns 401)
+#   - the Cartesia key committed 2026-02-28, revoked by Cartesia (Cartesia returns 401)
+# History is deliberately not rewritten: this repo is public and copies cannot be recalled.
+#
+# Never add a fingerprint here for a key that still works. Rotate it instead.
+
+7f9bd21136ad30736628673f89fc246ed8434ef0:scripts/setup-medspa-assistant.js:uuid-credential-literal:9
+7f9bd21136ad30736628673f89fc246ed8434ef0:scripts/setup-medspa-assistant.js:env-fallback-literal:9
+7f9bd21136ad30736628673f89fc246ed8434ef0:scripts/setup-medspa-assistant.js:env-fallback-literal:11
+7f9bd21136ad30736628673f89fc246ed8434ef0:scripts/setup-medspa-assistant.js:cartesia-api-key:11
+c5a7048e02e400f5a57da2e8724e923477361dbe:scripts/update-all-assistants.js:uuid-credential-literal:7
+c5a7048e02e400f5a57da2e8724e923477361dbe:scripts/update-all-assistants.js:env-fallback-literal:7
+88cafb5125f62f0118393b1c766c29dd6dc9d4bb:scripts/setup-medspa-assistant.js:uuid-credential-literal:8
+88cafb5125f62f0118393b1c766c29dd6dc9d4bb:scripts/setup-medspa-assistant.js:env-fallback-literal:8
+88cafb5125f62f0118393b1c766c29dd6dc9d4bb:scripts/setup-medspa-assistant.js:env-fallback-literal:9
+88cafb5125f62f0118393b1c766c29dd6dc9d4bb:scripts/setup-medspa-assistant.js:cartesia-api-key:9

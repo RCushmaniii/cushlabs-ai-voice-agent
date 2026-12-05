@@ -1,0 +1,51 @@
+# gitleaks configuration for this PUBLIC repo.
+#
+# Used by the pre-commit hook (.githooks/pre-commit), by `pnpm secrets:scan`,
+# and by the `secrets` job in .github/workflows/ci.yml.
+#
+# The default rule set alone is NOT enough here. The key that leaked in commit
+# 88cafb5 was a Vapi private key, which is a bare UUID with no provider prefix,
+# and neither the gitleaks defaults nor GitHub secret scanning recognise it. The
+# custom rules below exist to catch that exact shape.
+
+title = "cushlabs-ai-voice-agent"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "uuid-credential-literal"
+description = "UUID literal on a line that names a key, token or secret (Vapi keys are bare UUIDs)"
+regex = '''(?i)(?:key|token|secret|bearer|authorization|password)[^\n]{0,80}?['"`]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})['"`]'''
+secretGroup = 1
+keywords = ["key", "token", "secret", "bearer", "authorization", "password"]
+
+[[rules]]
+id = "uuid-env-assignment"
+description = "Unquoted UUID assigned to a key, token or secret name (the shape of a filled-in env file)"
+regex = '''(?i)\b\w*(?:key|token|secret)\w*\s*=\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b'''
+secretGroup = 1
+keywords = ["key", "token", "secret"]
+
+[[rules]]
+id = "env-fallback-literal"
+description = "Hardcoded fallback for a credential read from the environment (process.env.X || 'literal')"
+regex = '''process\.env\.\w*(?:KEY|TOKEN|SECRET|PASSWORD)\w*\s*(?:\|\||\?\?)\s*['"`]([^'"`\s]{12,})['"`]'''
+secretGroup = 1
+keywords = ["process.env"]
+
+[[rules]]
+id = "cartesia-api-key"
+description = "Cartesia API key"
+regex = '''\b(sk_car_[A-Za-z0-9_\-]{10,})'''
+secretGroup = 1
+keywords = ["sk_car_"]
+
+# The IndexNow key is public by protocol: search engines verify ownership by
+# fetching it from https://voice.cushlabs.ai/<key>.txt, so it is served to
+# anyone and is not a credential.
+[[allowlists]]
+description = "IndexNow key (public by protocol)"
+condition = "AND"
+paths = ['''^scripts/seo/indexnow-submit\.mjs$''']
+regexes = ['''^[0-9a-f]{32}$''']
