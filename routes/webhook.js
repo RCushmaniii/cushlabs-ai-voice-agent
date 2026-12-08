@@ -4,6 +4,20 @@ const { storeLeadData, getLeadData, deleteLeadData } = require('../services/redi
 const { getAvailableSlots, bookAppointment } = require('../services/calendar');
 const { demoLabelForAssistantId } = require('../services/assistants');
 const { saveLead, saveBooking, updateLeadWithCallData } = require('../services/db');
+const { createOutboundTools } = require('../services/outbound/tools');
+
+// Tools used only by the outbound setter. Built lazily so a missing calendar
+// or database setting cannot stop the webhook from loading for the demos.
+let outboundTools = null;
+function getOutboundTools() {
+    if (!outboundTools) {
+        outboundTools = createOutboundTools({
+            store: require('../services/outbound/store'),
+            calendar: require('../services/outbound/owner-calendar'),
+        });
+    }
+    return outboundTools;
+}
 
 // Load mock MLS data
 const mockMLS = require(path.join(__dirname, '..', 'data', 'mock-mls.json'));
@@ -42,6 +56,9 @@ router.post('/', async (req, res) => {
             case 'function-call':
                 return handleFunctionCall(message, res);
 
+            case 'tool-calls':
+                return handleToolCalls(message, res);
+
             case 'end-of-call-report':
                 return handleEndOfCallReport(message, res);
 
@@ -63,6 +80,70 @@ router.post('/', async (req, res) => {
     }
 });
 
+/** The Vapi call id and callee number, wherever this payload shape put them. */
+function callContext(message) {
+    return {
+        callId: message.call?.id || null,
+        customerNumber: message.call?.customer?.number || message.customer?.number || null,
+    };
+}
+
+/** Tool arguments arrive as an object or as a JSON string depending on the payload shape. */
+function parseToolArguments(raw) {
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw !== 'string' || !raw.trim()) return {};
+    try {
+        return JSON.parse(raw);
+    } catch (err) {
+        console.error('[Vapi] Tool arguments were not valid JSON:', err.message);
+        return {};
+    }
+}
+
+/**
+ * Vapi's current tool event. One message can carry several tool calls and
+ * expects one result per call.
+ *
+ * Outbound setter tools are answered here. A single call to any other tool is
+ * passed to the original function-call handler in the shape it expects, so the
+ * demo personas behave the same under either event type. Anything else gets the
+ * acknowledgement this webhook has always sent for events it does not handle.
+ */
+async function handleToolCalls(message, res) {
+    const list = message.toolCallList || message.toolCalls || [];
+    const calls = list.map((tc) => ({
+        id: tc.id,
+        name: tc.function?.name || tc.name,
+        args: parseToolArguments(tc.function?.arguments ?? tc.arguments ?? tc.parameters),
+    }));
+
+    if (calls.length === 0) {
+        return res.status(200).send('Event received');
+    }
+
+    const outbound = getOutboundTools();
+    if (calls.every((c) => outbound.isOutboundTool(c.name))) {
+        const ctx = callContext(message);
+        const results = [];
+        for (const c of calls) {
+            console.log(`[Outbound] Tool call: ${c.name} | call: ${ctx.callId || 'unknown'}`);
+            results.push({ toolCallId: c.id, result: await outbound.run(c.name, c.args, ctx) });
+        }
+        return res.status(200).json({ results });
+    }
+
+    if (calls.length === 1) {
+        const [only] = calls;
+        return handleFunctionCall(
+            { ...message, functionCall: { id: only.id, name: only.name, parameters: only.args } },
+            res,
+        );
+    }
+
+    console.warn(`[Vapi] tool-calls with ${calls.length} mixed tools is not handled: ${calls.map((c) => c.name).join(', ')}`);
+    return res.status(200).send('Event received');
+}
+
 async function handleFunctionCall(message, res) {
     const { functionCall } = message;
 
@@ -71,6 +152,13 @@ async function handleFunctionCall(message, res) {
     }
 
     const callId = message.call?.id || 'unknown';
+
+    if (getOutboundTools().isOutboundTool(functionCall.name)) {
+        const ctx = callContext(message);
+        console.log(`[Outbound] Tool call: ${functionCall.name} | call: ${ctx.callId || 'unknown'}`);
+        const result = await getOutboundTools().run(functionCall.name, parseToolArguments(functionCall.parameters), ctx);
+        return res.status(200).json({ results: [{ toolCallId: functionCall.id, result }] });
+    }
 
     // Which demo the caller is actually talking to. Vapi has moved this field
     // around across payload shapes, so read every place it has appeared rather
