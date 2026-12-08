@@ -300,4 +300,7 @@ function pad(n) {
     return String(n).padStart(2, '0');
 }
 
-module.exports = { getAvailableSlots, bookAppointment };
+// getAccessToken is exported for services/outbound/owner-calendar.js, which books
+// the outbound owner call through its own code path and shares only the access
+// cache with this file.
+module.exports = { getAvailableSlots, bookAppointment, getAccessToken };
