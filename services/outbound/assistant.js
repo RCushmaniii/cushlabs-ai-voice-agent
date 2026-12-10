@@ -53,6 +53,11 @@ function buildSetterAssistant(source, { webhookSecret } = {}) {
     // No voicemailMessage here on purpose: without one, Vapi hangs up on
     // voicemail. The batch runner adds the message for a first attempt only.
     voicemailDetection: { provider: "vapi" },
+    // The callee must say two words before the agent stops talking. With the
+    // default (any sound), a repeated "¿Bueno?" cut the introduction down to
+    // "Buenas tardes" and every "ok" or "sí" clipped a sentence: five
+    // interruptions in a two-minute test call on 2026-12-10.
+    stopSpeakingPlan: { numWords: 2, voiceSeconds: 0.2, backoffSeconds: 1 },
     endCallPhrases: END_CALL_PHRASES,
     endCallFunctionEnabled: true,
     maxDurationSeconds: DEFAULT_CALL_SECONDS,

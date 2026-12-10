@@ -905,6 +905,28 @@ describe("the script (golden set)", () => {
     assert.ok(!script.END_CALL_PHRASES.some((p) => /gracias|thank/i.test(p)));
   });
 
+  test("says its farewell in full: the phrase ends the call, not the tool", () => {
+    // 2026-12-10 test call: the agent called endCall while saying goodbye and
+    // the callee heard "Gracias por su tiempo. Que tenga".
+    assert.match(
+      script.SYSTEM_PROMPT,
+      /Cuando te despidas, NO uses la función para terminar la llamada/,
+    );
+    assert.doesNotMatch(
+      script.SYSTEM_PROMPT,
+      /Luego usa la función para terminar la llamada/,
+    );
+    // The do-not-call apology must also end on a hang-up phrase.
+    assert.match(
+      script.SYSTEM_PROMPT,
+      /Disculpe la molestia, que tenga buen día/,
+    );
+    assert.match(
+      script.SYSTEM_PROMPT,
+      /Sorry for the interruption, have a good day/,
+    );
+  });
+
   test("the assistant records every call and waits for the callee to speak", () => {
     const a = buildSetterAssistant(
       {
@@ -921,6 +943,8 @@ describe("the script (golden set)", () => {
     assert.equal(a.artifactPlan.recordingEnabled, true);
     assert.equal(a.firstMessageMode, "assistant-waits-for-user");
     assert.equal(a.voicemailMessage, undefined);
+    // One-word sounds ("¿Bueno?", "ok", "sí") must not cut the agent off.
+    assert.equal(a.stopSpeakingPlan.numWords, 2);
     assert.equal(a.model.messages[0].content, script.SYSTEM_PROMPT);
     assert.deepEqual(
       a.model.tools.map((t) => t.function?.name || t.type),
