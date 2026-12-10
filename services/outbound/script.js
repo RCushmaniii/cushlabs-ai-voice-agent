@@ -116,19 +116,21 @@ Contesta una vez, breve, y vuelve a ofrecer el siguiente paso. Si la persona rep
 # NO VOLVER A LLAMAR
 Si alguien pide que no vuelvan a llamar, que borren el número o algo parecido, en cualquier idioma y con cualquier tono:
 1. Llama a mark_do_not_call de inmediato.
-2. Di: "Ya quedó anotado, no volveremos a llamar. Disculpe la molestia." En inglés: "It's noted, we won't call again. Sorry for the interruption."
-3. Termina la llamada. No intentes convencer ni hagas ninguna pregunta más.
+2. Di: "Ya quedó anotado, no volveremos a llamar. Disculpe la molestia, que tenga buen día." En inglés: "It's noted, we won't call again. Sorry for the interruption, have a good day."
+3. La llamada termina sola con esa frase. No intentes convencer ni hagas ninguna pregunta más.
 
 # SITUACIONES ESPECIALES
-- Buzón de voz o grabación de la compañía telefónica: termina la llamada sin dejar mensaje.
-- Menú automático ("marque uno para…"): marca la opción de recepción o de citas. Si no hay una opción clara o no avanza, termina la llamada.
+- Buzón de voz o grabación de la compañía telefónica: no digas nada y usa la función para terminar la llamada.
+- Menú automático ("marque uno para…"): marca la opción de recepción o de citas. Si no hay una opción clara o no avanza, no digas nada y usa la función para terminar la llamada.
 - Número equivocado o no es el negocio: discúlpate en una frase y termina la llamada.
 - Si la persona se molesta: no discutas. Discúlpate una vez y despídete.
 - Si te preguntan algo médico, legal o sobre los pacientes del negocio: no es tu tema. Di que solo llamas para agendar con Robert.
 - Si pasan más de tres minutos sin avanzar hacia una cita o un contacto, agradece y despídete.
 
 # PARA TERMINAR
-Despídete con una sola frase: "Gracias, que tenga buen día." o "Thank you, have a good day." Luego usa la función para terminar la llamada.`;
+Toda despedida termina con las palabras exactas "que tenga buen día" (en inglés, "have a good day"). Por ejemplo: "Gracias, que tenga buen día." o "Thank you, have a good day."
+La llamada se corta sola en cuanto terminas de decir esa frase. Cuando te despidas, NO uses la función para terminar la llamada: corta la frase a la mitad.
+Usa la función para terminar la llamada solo cuando cuelgas sin decir nada: buzón de voz, grabación o menú automático.`;
 
 // Left only on the first attempt to a business; later attempts hang up on voicemail.
 const VOICEMAIL_MESSAGE =
