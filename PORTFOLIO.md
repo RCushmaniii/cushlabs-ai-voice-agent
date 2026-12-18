@@ -30,7 +30,7 @@ thumbnail: "/portfolio/voice-cushlabs-thumb.webp"
 status: "Production"
 
 problem: "Businesses lose leads to unanswered calls, voicemail black holes, and hold-time abandonment. Hiring receptionists is expensive and still leaves gaps outside business hours. Existing IVR systems frustrate callers with rigid menu trees that never actually solve the problem."
-solution: "Production AI voice agents that handle inbound and outbound calls with natural conversation, qualify leads in real time, book appointments directly into Google Calendar, and answer FAQs — 24/7 with sub-500ms response times and zero hold times."
+solution: "Production AI voice agents that handle inbound and outbound calls with natural conversation, qualify leads in real time, book appointments directly into Google Calendar, and answer FAQs — 24/7, with sub-500ms response times, designed so callers are not put on hold."
 key_features:
   - "5 production demo agents: Clara (lead qualification), James (appointment booking), Sophia (med spa front desk), Mike (home services dispatch), David (real estate outbound setter)"
   - "First outbound AI calling agent — David proactively calls prospects, qualifies buyers, and books property tours via Twilio PSTN"
@@ -48,7 +48,7 @@ key_features:
 metrics:
   - "Sub-500ms voice response time"
   - "5 live production demo agents (4 inbound + 1 outbound)"
-  - "24/7 availability with zero hold times"
+  - "24/7 availability, designed so callers are not put on hold"
   - "Real-time calendar booking mid-conversation"
 
 demo_url: "https://voice.cushlabs.ai"
@@ -162,7 +162,7 @@ Five demo agents are deployed at voice.cushlabs.ai: Clara handles lead qualifica
 
 **For the Business:**
 
-- Every inbound call answered instantly, 24/7 — zero missed leads
+- Every inbound call answered by the agent, 24/7 — designed so after-hours leads are captured, not missed
 - Qualified prospects booked directly into calendar before hanging up
 - L1 support handled automatically, human agents reserved for complex issues
 
