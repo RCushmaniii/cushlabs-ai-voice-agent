@@ -8,7 +8,7 @@
  * instead of pretending.
  */
 
-const { getAccessToken } = require("../calendar");
+const { getAccessToken, GOOGLE_TIMEOUT_MS } = require("../calendar");
 const { SLOT_MINUTES, ROBERT_TIMEZONE } = require("./slots");
 
 const OWNER_EMAIL = process.env.COACH_EMAIL || "robert@cushlabs.ai";
@@ -36,6 +36,7 @@ async function getBusyPeriods(timeMin, timeMax) {
       timeZone: ROBERT_TIMEZONE,
       items: ids.map((id) => ({ id })),
     }),
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.freeBusy),
   });
   if (!res.ok) throw new Error(`FreeBusy API ${res.status}`);
   const data = await res.json();
@@ -127,6 +128,7 @@ async function createOwnerCallEvent({
       "Content-Type": "application/json",
     },
     body: JSON.stringify(event),
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.insert),
   });
   if (!res.ok)
     throw new Error(
@@ -134,6 +136,7 @@ async function createOwnerCallEvent({
     );
 
   const created = await res.json();
+  if (!created?.id) throw new Error("Calendar API answered without an event id");
   return {
     eventId: created.id,
     meetLink:

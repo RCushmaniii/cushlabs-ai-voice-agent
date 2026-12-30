@@ -231,6 +231,9 @@ function describeBookingFailure(err) {
     if (err.code === 'unavailable') {
         return 'That time is not available, so nothing is booked. Check availability again and offer the caller another time.';
     }
+    if (err.code === 'unconfirmed') {
+        return 'The calendar did not confirm the booking, so it may or may not exist. Do not say it is booked and do not try again. Tell the caller you could not confirm the time, take their contact details, and say someone will follow up to confirm.';
+    }
     return 'The calendar is not responding, so nothing is booked. Tell the caller you could not confirm the time, take their preferred day and time and their contact details, and say someone will follow up to confirm.';
 }
 

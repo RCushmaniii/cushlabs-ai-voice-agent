@@ -28,8 +28,13 @@ beforeEach(() => {
   delete require.cache[file]; // drop the cached access token between tests
   calendar = require(file);
 
-  google = { events: [], freeBusyStatus: 200, insertStatus: 200, unreadable: false };
-  global.fetch = async (url, { body }) => {
+  google = { events: [], freeBusyStatus: 200, insertStatus: 200, unreadable: false, insertReply: null, hang: null };
+  global.fetch = async (url, { body, signal }) => {
+    // A hung request ends only if the caller set a time limit on it.
+    if (google.hang && url.includes(google.hang)) {
+      assert.ok(signal, `no time limit on ${url}`);
+      throw new DOMException("timed out", "TimeoutError");
+    }
     const reply = (status, data) => ({
       ok: status < 300,
       status,
@@ -48,6 +53,7 @@ beforeEach(() => {
       });
     }
     if (google.insertStatus !== 200) return reply(google.insertStatus);
+    if (google.insertReply) return reply(200, google.insertReply);
     const e = JSON.parse(body);
     google.events.push({ start: e.start.dateTime, end: e.end.dateTime });
     return reply(200, { id: `event-${google.events.length}` });
@@ -164,5 +170,23 @@ describe("booking", () => {
 
     delete process.env.CALENDAR_ID;
     await assert.rejects(book("2027-01-04T11:00:00-05:00"));
+  });
+
+  it("gives up on a hung request and lets the next booking through", async () => {
+    for (const [hang, expected] of [
+      ["oauth2", { name: "TimeoutError" }],
+      ["freeBusy", { name: "TimeoutError" }],
+      ["/events", { code: "unconfirmed" }],
+    ]) {
+      google.hang = hang;
+      await assert.rejects(book("2027-01-04T10:00:00-05:00"), expected, hang);
+    }
+    google.hang = null;
+    assert.equal((await book("2027-01-04T10:00:00-05:00")).success, true);
+  });
+
+  it("does not report success for a reply with no event id", async () => {
+    google.insertReply = {};
+    await assert.rejects(book("2027-01-04T10:00:00-05:00"), { code: "unconfirmed" });
   });
 });
