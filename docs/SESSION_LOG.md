@@ -17,23 +17,31 @@ for it. Verified against this codebase and the live box on arrival.
 
 ---
 
-- [ ] **Vapi rejects the private key in both env files.** Found 2026-12-29: `GET
-https://api.vapi.ai/assistant`, `/call` and `/phone-number` all return 401 with the value of
-      `VAPI_API_PRIVATE_KEY`, from the production container and from the local `.env` alike
-      (`VAPI_API_KEY` holds the same value). _Blocks:_ outbound calls and every script that calls
-      the Vapi API, including changing an assistant's prompt or the public key's restrictions.
-      The browser demos use the public key and are not affected by this. Not known: when it
-      stopped working, or whether the key was rotated again after 2026-12-10.
-      _Closes when:_ a working private key is in both env files and the same three requests
-      return 200 from inside the production container.
+- [ ] **Six of the nine demo assistants cannot book anything.** Read from Vapi 2026-12-30: James,
+      Sophia and Mike, in English and Spanish, have no tools attached at all. Only David (real
+      estate, `check_tour_availability` and `book_tour`) and the outbound Clara
+      (`book_owner_call`) can reach the calendar; the two Clara lead qualifiers save leads only. The booking fix in PR #81 therefore protects
+      those two and nothing else; whatever the other six say about an appointment is the model
+      talking. Their prompts have not been read. _Blocks:_ calling the scheduling demos a booking
+      product, and any paying customer whose calls should end in a calendar event.
+      _Closes when:_ each assistant either has the booking tools and books a real event on a test
+      call, or its prompt is confirmed to never state that a visit is booked.
 
-- [ ] **The live assistants have not booked through the new booking code.** PR #81 requires
-      `date_time` with a UTC offset; the assistants' prompts and tool definitions live in Vapi and
-      could not be read because of the item above. Deployed 2026-12-29.
-      _Closes when:_ one English and one Spanish demo call each book a visit and the event is on
-      the calendar at the hour the caller was told.
+- [ ] **`book_tour` does not ask for a UTC offset.** David's tool describes `date_time` as
+      "Selected date and time in ISO 8601 format". PR #81 refuses a time without an offset and asks
+      the agent to resend, so the failure is a retry, not a wrong booking. Not yet tried on a call.
+      _Closes when:_ the tool description asks for the offset and one English call to David books
+      a tour that lands on the calendar at the hour the caller was told.
 
 ---
+
+_Closed 2026-12-30: Vapi accepts the private key again. The dashboard showed no private key at
+all, so the one in both env files had been deleted; when and by what is not known. A new key,
+`voice-agent-server-2026-12-30`, was created with no origin or assistant restriction and written
+to `VAPI_API_PRIVATE_KEY` and `VAPI_API_KEY` in the local `.env` and the box env file. Checked
+from inside the recreated production container: `/assistant`, `/call` and `/phone-number` all
+return 200. The public key in the container is the one in the dashboard. The previous box env file
+is kept at `~/.env-backups/` on the box._
 
 _Closed 2026-12-29: `docs/DEPLOYMENT.md` no longer describes Render. The body was rewritten for
 the Hetzner box from facts read off the running system the same night, and the Render text was
@@ -81,7 +89,7 @@ suite was independently confirmed at 37/37 first._
 ## Session: 2026-12-29 (debt sweep: both advisories closed, five Dependabot PRs cleared, deployed)
 
 **Outcome:** production runs commit `eb114ac`. No open Dependabot alerts or PRs. One new problem
-found and not fixed: Vapi rejects the private key (see Open Items).
+found: Vapi rejected the private key. Fixed 2026-12-30 (see Open Items).
 
 ### Accomplished
 
