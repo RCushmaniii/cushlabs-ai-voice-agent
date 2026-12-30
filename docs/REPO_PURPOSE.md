@@ -125,7 +125,7 @@ directory.
 - **Cost and spend controls live in [`docs/COST-CONTROLS.md`](./COST-CONTROLS.md)**, and that
   file now marks two non-existent Vapi controls as unavailable rather than deleting them, so
   the same wrong steps do not get re-derived. Same discipline applies to anything added here.
-- **`docs/DEPLOYMENT.md` still describes the Render deployment in its body.** It carries a
-  historical banner, so it is a labelled record rather than a live claim. Tracked in Open Items.
+- **Deployment lives in [`docs/DEPLOYMENT.md`](./DEPLOYMENT.md)**, rewritten 2026-12-29 for the
+  Hetzner box. The Render text it used to carry is gone; git history keeps it.
 - When a repo is renamed, re-homed, or a relationship changes, update this file the same day —
   same standing as a CLAUDE.md correction.

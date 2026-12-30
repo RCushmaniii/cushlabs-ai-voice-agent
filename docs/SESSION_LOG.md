@@ -17,14 +17,28 @@ for it. Verified against this codebase and the live box on arrival.
 
 ---
 
-- [ ] **`docs/DEPLOYMENT.md` still describes the Render deployment in its body.**
-      _Blocks: nothing operationally; it is labelled, not silently wrong._ The file
-      carries a historical banner at the top, so it reads as a record. Lower priority
-      than the README was, but it is the last Render artifact in the repo.
-      _Closes when:_ the body is rewritten for Hetzner + Docker Compose + GHCR, or the
-      file is explicitly retitled as a historical record.
+- [ ] **Vapi rejects the private key in both env files.** Found 2026-12-29: `GET
+https://api.vapi.ai/assistant`, `/call` and `/phone-number` all return 401 with the value of
+      `VAPI_API_PRIVATE_KEY`, from the production container and from the local `.env` alike
+      (`VAPI_API_KEY` holds the same value). _Blocks:_ outbound calls and every script that calls
+      the Vapi API, including changing an assistant's prompt or the public key's restrictions.
+      The browser demos use the public key and are not affected by this. Not known: when it
+      stopped working, or whether the key was rotated again after 2026-12-10.
+      _Closes when:_ a working private key is in both env files and the same three requests
+      return 200 from inside the production container.
+
+- [ ] **The live assistants have not booked through the new booking code.** PR #81 requires
+      `date_time` with a UTC offset; the assistants' prompts and tool definitions live in Vapi and
+      could not be read because of the item above. Deployed 2026-12-29.
+      _Closes when:_ one English and one Spanish demo call each book a visit and the event is on
+      the calendar at the hour the caller was told.
 
 ---
+
+_Closed 2026-12-29: `docs/DEPLOYMENT.md` no longer describes Render. The body was rewritten for
+the Hetzner box from facts read off the running system the same night, and the Render text was
+removed rather than kept under a banner. `.env.example` still lacks the four Google Calendar
+names and `SENTRY_DSN`; the permission settings block edits to it, so the new doc says so._
 
 _Closed 2026-08-07: auto reload turned OFF by Robert. **The credit balance is now the spend
 ceiling, and on Vapi it is the only one that exists** — no spending limit, no monthly budget,
@@ -63,6 +77,42 @@ genuine run, never to merge past it. Re-run on the same HEAD went green in 21s; 
 suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
+
+## Session: 2026-12-29 (debt sweep: both advisories closed, five Dependabot PRs cleared, deployed)
+
+**Outcome:** production runs commit `eb114ac`. No open Dependabot alerts or PRs. One new problem
+found and not fixed: Vapi rejects the private key (see Open Items).
+
+### Accomplished
+
+- **Both security advisories closed (#72).** `body-parser` 2.3.0 → 2.4.0 (high) and `qs` 6.16.0 →
+  6.17.1 (medium), with Express 5.3.0. `pnpm audit` reports nothing.
+- **Ten-day-old unpushed commit published (#82).** Real screenshots on the portfolio page and
+  unmeasured claims removed from six pages, English and Spanish. It had sat on a local branch
+  since 2026-12-19.
+- **Grouped major bumps (#83):** `@sentry/node` 11, `dotenv` 18, `googleapis` 188,
+  `docker/build-push-action` v7. Replaced four Dependabot PRs with one build.
+- **One deploy for all of it plus the booking fix (#81),** with `deploy-service.sh`. Checked live:
+  `/healthz` and every page 200, the seven new screenshots 200, unsigned webhook POST 401,
+  uid 1000, and a real Google Calendar availability read from inside the container returning
+  open times on New York's clock with the `-05:00` offset.
+- **`docs/DEPLOYMENT.md` rewritten** for Hetzner; Render text removed.
+- **Sentry project platform** changed from `javascript-nextjs` to `node-express`.
+
+### Decisions Made
+
+- **`googleapis` stops at 188, not 191.** 188 is what Dependabot proposed and CI had already run.
+- **Rollback image recorded before the deploy:** `sha256:ef7617caed81…`, built 2026-12-10 from
+  `72efe39`. It is still on the box.
+
+### Not logged at the time
+
+Work between 2026-10-26 and this entry has no session entry. From git history: AGENTS.md adopted
+(2026-10-28), Vapi key rotation recorded (2026-12-04), gitleaks hook and CI check (#77), outbound
+appointment-setter with pre-dial gate (#78), interruption and farewell fix (#79), PORTFOLIO.md
+claims (#80).
+
+---
 
 ## Session: 2026-12-29 (safe booking: time zones, double bookings, false confirmations)
 
@@ -133,8 +183,8 @@ time.
       REQUIRED no longer lists it, the two Upstash REST vars are RECOMMENDED, and the stale
       "Redis 7 container" wording in CLAUDE.md, README and `.env.example` now describes Upstash.
       The `REDIS_URL` line comes out of the box env file right after this image deploys.
-- [ ] Sentry project platform is still `javascript-nextjs`; set it to `node-express` so the SDK
-      hints match (cosmetic).
+- [x] Sentry project platform is still `javascript-nextjs`; set it to `node-express` so the SDK
+      hints match (cosmetic). Done 2026-12-29.
 
 ---
 
