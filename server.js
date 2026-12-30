@@ -181,6 +181,15 @@ app.get("/consultation", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "consultation.html"));
 });
 
+// Serve Services and FAQ pages (linked from every page's menu or footer)
+app.get("/services", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "services.html"));
+});
+
+app.get("/faq", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "faq.html"));
+});
+
 // Serve Trades demo page
 app.get("/trades", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "trades.html"));
