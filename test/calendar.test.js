@@ -172,6 +172,19 @@ describe("booking", () => {
     await assert.rejects(book("2027-01-04T11:00:00-05:00"));
   });
 
+  it("fails without calling Google when a sign-in setting is missing", async () => {
+    let requests = 0;
+    global.fetch = async () => {
+      requests++;
+    };
+    for (const name of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"]) {
+      delete process.env[name];
+      await assert.rejects(book("2027-01-04T10:00:00-05:00"), /not configured/, name);
+      process.env[name] = CREDS[name];
+    }
+    assert.equal(requests, 0);
+  });
+
   it("gives up on a hung request and lets the next booking through", async () => {
     for (const [hang, expected] of [
       ["oauth2", { name: "TimeoutError" }],

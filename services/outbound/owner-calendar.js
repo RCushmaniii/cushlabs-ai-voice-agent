@@ -1,11 +1,10 @@
 /**
  * Google Calendar access for the 15-minute owner call.
  *
- * Kept apart from services/calendar.js on purpose. That file books the 30-minute
- * demo consultations every public persona shares, and it answers "success" when
- * Google is not configured so a demo never breaks. A real clinic owner must
- * never be told a meeting exists when it does not, so everything here throws
- * instead of pretending.
+ * Kept apart from services/calendar.js, which books the 30-minute demo
+ * consultations every public persona shares. The owner call has its own length,
+ * guest list and invitation text. Both files throw when Google does not create
+ * the event, so nobody is told a meeting exists when it does not.
  */
 
 const { getAccessToken, GOOGLE_TIMEOUT_MS } = require("../calendar");
