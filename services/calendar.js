@@ -12,6 +12,11 @@ const DAYS_OFFERED = 5;
 const BUSINESS_HOURS = { start: 9, end: 17 }; // 9 AM - 5 PM CST, weekdays only
 const COACH_EMAIL = process.env.COACH_EMAIL || 'rcushmaniii@gmail.com';
 
+// Without a limit a hung request waits for minutes, and bookings queue behind it.
+// A booking makes all three calls, so together they stay under the 20 seconds
+// Vapi waits for a tool result.
+const GOOGLE_TIMEOUT_MS = { token: 5000, freeBusy: 5000, insert: 8000 };
+
 // Token cache
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -36,6 +41,7 @@ async function getAccessToken() {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
+        signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.token),
     });
 
     if (!res.ok) throw new Error(`OAuth error: ${await res.text()}`);
@@ -51,6 +57,7 @@ async function getAccessToken() {
  * A booking or availability failure the caller-facing handler can explain.
  *   needs-offset  date_time had no UTC offset, so the instant is unknown
  *   unavailable   the time is taken, too soon, or outside bookable hours
+ *   unconfirmed   the event was sent and Google never confirmed it, so it may exist
  * Any other error means the calendar itself could not be reached.
  */
 class SlotError extends Error {
@@ -127,6 +134,7 @@ async function getBusy(accessToken, timeMin, timeMax) {
             timeZone: TIMEZONE,
             items: ids.map((id) => ({ id })),
         }),
+        signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.freeBusy),
     });
     if (!res.ok) throw new Error(`FreeBusy API: ${res.status}`);
     const data = await res.json();
@@ -292,23 +300,33 @@ async function createBooking({ caller_name, caller_email, date_time, notes, demo
         },
     };
 
-    const res = await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId())}/events?conferenceDataVersion=1&sendUpdates=all`,
-        {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${accessToken}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(eventBody),
-        }
-    );
+    let res;
+    let event;
+    try {
+        res = await fetch(
+            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId())}/events?conferenceDataVersion=1&sendUpdates=all`,
+            {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(eventBody),
+                signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.insert),
+            }
+        );
+        if (res.ok) event = await res.json();
+    } catch (err) {
+        throw new SlotError('unconfirmed', `no answer to the event insert: ${err.message}`);
+    }
 
     if (!res.ok) {
         throw new Error(`Calendar API ${res.status}: ${await res.text()}`);
     }
+    if (!event?.id) {
+        throw new SlotError('unconfirmed', 'Google answered without an event id');
+    }
 
-    const event = await res.json();
     const meetLink = event.hangoutLink ||
         event?.conferenceData?.entryPoints?.find(p => p?.uri)?.uri || null;
 
@@ -330,4 +348,4 @@ function pad(n) {
 // getAccessToken is exported for services/outbound/owner-calendar.js, which books
 // the outbound owner call through its own code path and shares only the access
 // cache with this file.
-module.exports = { getAvailableSlots, bookAppointment, getAccessToken, SlotError };
+module.exports = { getAvailableSlots, bookAppointment, getAccessToken, SlotError, GOOGLE_TIMEOUT_MS };
