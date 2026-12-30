@@ -208,22 +208,45 @@ async function handleFunctionCall(message, res) {
     }
 }
 
+/**
+ * Open times as an instruction to the model. The date and offset travel with each
+ * day so it can send back an exact instant instead of a bare "10:00".
+ */
+function describeAvailability({ timezone, days }, purpose) {
+    if (days.length === 0) {
+        return 'There are no open times in the next few weeks. Take their preferred day and time and their contact details, and say someone will follow up. Do not say anything is booked.';
+    }
+    const list = days.map((d) => `${d.dayLabel} [${d.date}, offset ${d.offset}]: ${d.times.join(', ')}`).join('. ');
+    const { date, offset } = days[0];
+    return `Open times for ${purpose}, in ${timezone} time: ${list}. ` +
+        'Offer 2 or 3 and ask which works best. Never read the bracketed codes aloud. ' +
+        `To book, send date_time with that day's date and offset, for example ${date}T10:00:00${offset} for 10:00 AM.`;
+}
+
+/** What the model should do after a booking failed. It must never sound booked. */
+function describeBookingFailure(err) {
+    if (err.code === 'needs-offset') {
+        return "Not booked yet. Send date_time again with the date and offset shown in the availability list, for example 2027-01-05T10:00:00-05:00. If you have no list, check availability first. Don't mention this to the caller.";
+    }
+    if (err.code === 'unavailable') {
+        return 'That time is not available, so nothing is booked. Check availability again and offer the caller another time.';
+    }
+    return 'The calendar is not responding, so nothing is booked. Tell the caller you could not confirm the time, take their preferred day and time and their contact details, and say someone will follow up to confirm.';
+}
+
 // --- Check Availability ---
 async function handleCheckAvailability(functionCall, res) {
-    const timezone = functionCall.parameters?.timezone || 'America/Mexico_City';
+    const timezone = functionCall.parameters?.timezone;
 
     try {
-        const slots = await getAvailableSlots(timezone);
-        const formatted = slots.map(s =>
-            `${s.dayLabel}: ${s.times.join(', ')}`
-        ).join('. ');
+        const result = describeAvailability(await getAvailableSlots(timezone), 'a 30-minute session');
 
-        console.log('[Calendar] Returning availability:', formatted);
+        console.log('[Calendar] Returning availability:', result);
 
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: `Here are the available slots for a 30-minute discovery session: ${formatted}. Ask the caller which slot works best for them.`
+                result
             }]
         });
     } catch (err) {
@@ -277,7 +300,7 @@ async function handleBookAppointment(functionCall, callId, res, demo) {
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: "I was unable to book that time slot. It may have just been taken. Ask the caller if they would like to try a different time."
+                result: describeBookingFailure(err)
             }]
         });
     }
@@ -432,20 +455,17 @@ async function handleQualifyBuyer(functionCall, callId, res) {
 
 // --- Check Tour Availability (Real Estate) ---
 async function handleCheckTourAvailability(functionCall, res) {
-    const timezone = functionCall.parameters?.timezone || 'America/Mexico_City';
+    const timezone = functionCall.parameters?.timezone;
 
     try {
-        const slots = await getAvailableSlots(timezone);
-        const formatted = slots.map(s =>
-            `${s.dayLabel}: ${s.times.join(', ')}`
-        ).join('. ');
+        const result = describeAvailability(await getAvailableSlots(timezone), 'a property tour');
 
-        console.log('[Calendar] Returning tour availability:', formatted);
+        console.log('[Calendar] Returning tour availability:', result);
 
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: `Here are the available slots for a property tour: ${formatted}. Suggest 2-3 convenient options and ask which works best for them.`
+                result
             }]
         });
     } catch (err) {
@@ -506,7 +526,7 @@ async function handleBookTour(functionCall, callId, res, demo) {
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: "I was unable to book that time slot. It may have just been taken. Ask if they would like to try a different time."
+                result: describeBookingFailure(err)
             }]
         });
     }
