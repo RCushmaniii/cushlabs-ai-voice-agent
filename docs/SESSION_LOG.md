@@ -64,6 +64,35 @@ suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
 
+## Session: 2026-12-29 (safe booking: time zones, double bookings, false confirmations)
+
+**Outcome:** pull request opened, not merged or deployed. First step of getting this service ready to
+take a paying customer's calls.
+
+### Accomplished
+
+- **Times are now offered on the caller's clock.** They were generated in Guadalajara time and read
+  out unlabelled, so a New York caller offered "9:00 AM" was being given 9:00 AM Guadalajara time.
+- **A taken slot is refused.** Booking never checked the calendar; two callers could get the same time.
+- **No false confirmations.** With Google credentials missing, booking returned success with no event
+  (reported in operating-system `PROGRESS.md`, 2026-12-26). When Google failed, availability returned
+  invented open hours. Both now throw, and the agent tells the caller nothing is booked.
+- 12 tests in `test/calendar.test.js`; the full suite passes (132).
+
+### Decisions Made
+
+- **`date_time` must carry a numeric UTC offset.** Without one the agent is asked to resend it, never
+  guessed at. "Z" is refused because models append it to local times.
+- **Bookings are serialised in process.** Enough for one container; a second instance needs a shared lock.
+- **No calendar credentials means no booking**, including on a local machine.
+
+### Immediate Next Steps
+
+- [ ] After deploying: one English and one Spanish demo call that books, checked on the calendar. The
+      tests use a fake Google and do not exercise the live assistants' prompts.
+
+---
+
 ## Session: 2026-10-26 (container runs as non-root, Sentry finally live in production)
 
 **Outcome:** PR #69 merged and deployed. The production container now runs as uid 1000 instead

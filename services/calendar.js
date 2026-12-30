@@ -6,6 +6,9 @@
 const TIMEZONE = 'America/Mexico_City';
 const SESSION_DURATION_MIN = 30;
 const MIN_ADVANCE_MIN = 210; // 3.5 hours minimum advance booking
+const NOTICE_GRACE_MIN = 30;
+const SEARCH_DAYS = 21;
+const DAYS_OFFERED = 5;
 const BUSINESS_HOURS = { start: 9, end: 17 }; // 9 AM - 5 PM CST, weekdays only
 const COACH_EMAIL = process.env.COACH_EMAIL || 'rcushmaniii@gmail.com';
 
@@ -45,255 +48,279 @@ async function getAccessToken() {
 }
 
 /**
- * Get available 30-min appointment slots for the next N business days.
- * Checks Google Calendar FreeBusy API for real availability.
+ * A booking or availability failure the caller-facing handler can explain.
+ *   needs-offset  date_time had no UTC offset, so the instant is unknown
+ *   unavailable   the time is taken, too soon, or outside bookable hours
+ * Any other error means the calendar itself could not be reached.
  */
-async function getAvailableSlots(timezone = TIMEZONE) {
-    const calendarId = process.env.CALENDAR_ID;
-    const hasGoogleCreds = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_REFRESH_TOKEN && calendarId;
-
-    if (!hasGoogleCreds) {
-        console.log('[Calendar] Google credentials not set — returning default business hours');
-        return getDefaultSlots(timezone);
-    }
-
-    try {
-        const accessToken = await getAccessToken();
-        return await getGoogleSlots(accessToken, calendarId, timezone);
-    } catch (err) {
-        console.error('[Calendar] Google API error, falling back to defaults:', err.message);
-        return getDefaultSlots(timezone);
+class SlotError extends Error {
+    constructor(code, message) {
+        super(message);
+        this.name = 'SlotError';
+        this.code = code;
     }
 }
 
-/**
- * Query Google FreeBusy API for real availability.
- */
-async function getGoogleSlots(accessToken, calendarId, timezone) {
-    const slots = [];
-    const now = new Date();
-    const minBookingTime = new Date(now.getTime() + MIN_ADVANCE_MIN * 60 * 1000);
+/** The caller's zone if it is one we can compute with, otherwise the calendar's own. */
+function resolveTimezone(timezone) {
+    try {
+        new Intl.DateTimeFormat('en-US', { timeZone: timezone || TIMEZONE });
+        return timezone || TIMEZONE;
+    } catch {
+        console.warn(`[Calendar] Unknown timezone "${timezone}", using ${TIMEZONE}`);
+        return TIMEZONE;
+    }
+}
 
-    // Dual-calendar: check both work calendar and personal calendar for conflicts
-    const personalCalendar = process.env.PERSONAL_CALENDAR_ID || calendarId;
-    const calendarItems = [{ id: calendarId }];
-    if (personalCalendar !== calendarId) {
-        calendarItems.push({ id: personalCalendar });
+/** Wall-clock parts of an instant in a zone, with that zone's UTC offset at the time. */
+function wallClock(instant, timezone) {
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat('en-US', {
+            timeZone: timezone,
+            hourCycle: 'h23',
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit',
+        }).formatToParts(instant).map((p) => [p.type, p.value]),
+    );
+    const { year, month, day, hour, minute, second } = parts;
+    const asUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+    const offsetMin = Math.round((asUtc - Math.floor(instant.getTime() / 1000) * 1000) / 60000);
+    const abs = Math.abs(offsetMin);
+    return {
+        date: `${year}-${month}-${day}`,
+        minuteOfDay: Number(hour) * 60 + Number(minute),
+        weekday: new Date(asUtc).getUTCDay(),
+        offsetMin,
+        offset: `${offsetMin < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`,
+    };
+}
+
+/** The instant at which a zone's clock shows this date and minute of day. */
+function instantAt(dateStr, minuteOfDay, timezone) {
+    const naive = Date.parse(`${dateStr}T00:00:00Z`) + minuteOfDay * 60000;
+    // Two passes, because the offset on the far side of a clock change differs
+    // from the one at the first guess.
+    let instant = new Date(naive);
+    for (let i = 0; i < 2; i++) {
+        instant = new Date(naive - wallClock(instant, timezone).offsetMin * 60000);
+    }
+    return instant;
+}
+
+function calendarId() {
+    if (!process.env.CALENDAR_ID) throw new Error('CALENDAR_ID is not set');
+    return process.env.CALENDAR_ID;
+}
+
+/** Busy periods between two instants, across the work and personal calendars. */
+async function getBusy(accessToken, timeMin, timeMax) {
+    const ids = [...new Set([calendarId(), process.env.PERSONAL_CALENDAR_ID].filter(Boolean))];
+    const res = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            timeMin: timeMin.toISOString(),
+            timeMax: timeMax.toISOString(),
+            timeZone: TIMEZONE,
+            items: ids.map((id) => ({ id })),
+        }),
+    });
+    if (!res.ok) throw new Error(`FreeBusy API: ${res.status}`);
+    const data = await res.json();
+
+    return ids.flatMap((id) => {
+        const cal = data?.calendars?.[id];
+        // Google answers 200 and reports an unreadable calendar here. Reading that
+        // as "nothing busy" would offer every hour of the day.
+        if (!cal || cal.errors?.length) {
+            throw new Error(`FreeBusy could not read a calendar: ${cal?.errors?.[0]?.reason || 'missing'}`);
+        }
+        return (cal.busy || []).map((b) => ({ start: new Date(b.start), end: new Date(b.end) }));
+    });
+}
+
+const slotEnd = (start) => new Date(start.getTime() + SESSION_DURATION_MIN * 60000);
+const isFree = (start, busy) => !busy.some((b) => start < b.end && slotEnd(start) > b.start);
+
+/**
+ * Get available 30-min appointment slots for the next 5 business days that have any.
+ *
+ * Hours are generated on the calendar's clock and labelled on the CALLER's clock.
+ * `offset` is the caller's UTC offset on that day; a booking has to send it back,
+ * so the time spoken and the time booked are the same instant.
+ *
+ * Throws when the calendar cannot be read. A made-up list of open hours is worse
+ * than no list: the caller is promised a time nobody checked.
+ *
+ * @returns {Promise<{timezone: string, days: Array<{dayLabel: string, date: string, offset: string, times: string[]}>}>}
+ */
+async function getAvailableSlots(timezone) {
+    const callerZone = resolveTimezone(timezone);
+    const accessToken = await getAccessToken();
+    const now = new Date();
+    const earliest = new Date(now.getTime() + MIN_ADVANCE_MIN * 60000);
+    const busy = await getBusy(accessToken, now, new Date(now.getTime() + SEARCH_DAYS * 86400000));
+
+    const today = wallClock(now, TIMEZONE).date;
+    const days = new Map();
+    let daysFound = 0;
+
+    for (let i = 0; i < SEARCH_DAYS && daysFound < DAYS_OFFERED; i++) {
+        const day = new Date(Date.parse(`${today}T00:00:00Z`) + i * 86400000);
+        if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+        const dateStr = day.toISOString().slice(0, 10);
+
+        let found = false;
+        for (let m = BUSINESS_HOURS.start * 60; m + SESSION_DURATION_MIN <= BUSINESS_HOURS.end * 60; m += SESSION_DURATION_MIN) {
+            const start = instantAt(dateStr, m, TIMEZONE);
+            if (start < earliest || !isFree(start, busy)) continue;
+            found = true;
+
+            // Grouped by the caller's own date, which can differ from the calendar's.
+            const local = wallClock(start, callerZone);
+            const key = `${local.date}${local.offset}`;
+            if (!days.has(key)) {
+                days.set(key, {
+                    dayLabel: start.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: callerZone }),
+                    date: local.date,
+                    offset: local.offset,
+                    times: [],
+                });
+            }
+            days.get(key).times.push(start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: callerZone }));
+        }
+        if (found) daysFound++;
     }
 
-    let daysFound = 0;
-    let dayOffset = 0;
+    return { timezone: callerZone, days: [...days.values()] };
+}
 
-    while (daysFound < 5) {
-        const candidate = new Date(now);
-        candidate.setDate(now.getDate() + dayOffset);
-        dayOffset++;
+/**
+ * Read a date_time as an exact instant.
+ *
+ * It must carry a numeric offset ("2027-01-05T10:00:00-05:00"). Without one the
+ * model has said "ten o'clock" and not whose. "Z" is refused too: models append it
+ * to local times out of habit, and it would move a New York booking by five hours.
+ */
+function parseDateTime(dateTime) {
+    const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?[+-]\d{2}:\d{2}$/.exec(String(dateTime).trim());
+    const start = match ? new Date(String(dateTime).trim()) : null;
+    if (!start || Number.isNaN(start.getTime())) {
+        throw new SlotError('needs-offset', 'date_time must include a UTC offset');
+    }
+    // Spoken back exactly as the caller chose it, on their own clock.
+    const friendlyTime = new Date(`${match[1]}:00Z`).toLocaleString('en-US', {
+        weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
+    });
+    return { start, friendlyTime };
+}
 
-        const dayOfWeek = candidate.getDay();
-        if (dayOfWeek === 0 || dayOfWeek === 6) continue; // Skip weekends
+/** Refuse a time this service would not have offered, whatever the model asks for. */
+function assertBookable(start, now = new Date()) {
+    const { weekday, minuteOfDay } = wallClock(start, TIMEZONE);
+    // The caller spends a few minutes choosing, so a slot that was just inside the
+    // notice period when it was offered is still accepted.
+    const earliest = now.getTime() + (MIN_ADVANCE_MIN - NOTICE_GRACE_MIN) * 60000;
+    const inHours = minuteOfDay >= BUSINESS_HOURS.start * 60 &&
+        minuteOfDay + SESSION_DURATION_MIN <= BUSINESS_HOURS.end * 60;
 
-        const dateStr = candidate.toISOString().split('T')[0];
-        const timeMin = `${dateStr}T${pad(BUSINESS_HOURS.start)}:00:00`;
-        const timeMax = `${dateStr}T${pad(BUSINESS_HOURS.end)}:00:00`;
+    if (start.getTime() < earliest) throw new SlotError('unavailable', 'too soon');
+    if (weekday === 0 || weekday === 6 || !inHours) throw new SlotError('unavailable', 'outside bookable hours');
+    if (start.getTime() % (SESSION_DURATION_MIN * 60000) !== 0) throw new SlotError('unavailable', 'not a bookable start time');
+}
 
-        // Query FreeBusy for both calendars
-        const res = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', {
+// Bookings run one at a time, so two callers choosing the same slot in the same
+// second cannot both pass the free check. This covers one process, which is how the
+// service is deployed; running a second instance would need a shared lock.
+let bookingQueue = Promise.resolve();
+
+/**
+ * Book a 30-minute session on Google Calendar.
+ * Creates event with attendees (sends email invites) and Google Meet link.
+ *
+ * Resolves only when Google has created the event. Every other outcome throws, so
+ * no caller is told they are booked when they are not.
+ */
+function bookAppointment(details) {
+    const booking = bookingQueue.then(() => createBooking(details));
+    bookingQueue = booking.catch(() => {});
+    return booking;
+}
+
+async function createBooking({ caller_name, caller_email, date_time, notes, demo }) {
+    const { start, friendlyTime } = parseDateTime(date_time);
+    assertBookable(start);
+
+    const accessToken = await getAccessToken();
+    const end = slotEnd(start);
+    if (!isFree(start, await getBusy(accessToken, start, end))) {
+        throw new SlotError('unavailable', 'already taken');
+    }
+
+    // Every persona books onto one calendar, so the title has to say which
+    // demo took the call. The meeting is a CushLabs AI strategy consultation
+    // in all cases — the caller reached a demonstration business, and that
+    // is what the tag records. No label (Clara, or an assistant ID we
+    // cannot resolve) reproduces exactly the title this service produced
+    // before.
+    const demoTag = demo ? ` (${demo})` : '';
+
+    const eventBody = {
+        summary: `AI Strategy Consultation — CushLabs${demoTag}: ${caller_name}`,
+        description: `AI Strategy Consultation — CushLabs.ai${demo ? `\nDemo: ${demo}` : ''}\nName: ${caller_name}\nEmail: ${caller_email}${notes ? `\nNotes: ${notes}` : ''}`,
+        start: { dateTime: start.toISOString(), timeZone: TIMEZONE },
+        end: { dateTime: end.toISOString(), timeZone: TIMEZONE },
+        attendees: [
+            { email: caller_email },
+            { email: COACH_EMAIL },
+        ],
+        conferenceData: {
+            createRequest: {
+                requestId: `cushlabs-voice-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+                conferenceSolutionKey: { type: 'hangoutsMeet' },
+            },
+        },
+        reminders: {
+            useDefault: false,
+            overrides: [
+                { method: 'email', minutes: 24 * 60 },
+                { method: 'email', minutes: 60 },
+            ],
+        },
+    };
+
+    const res = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId())}/events?conferenceDataVersion=1&sendUpdates=all`,
+        {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-                timeMin: new Date(`${timeMin}-06:00`).toISOString(),
-                timeMax: new Date(`${timeMax}-06:00`).toISOString(),
-                timeZone: timezone,
-                items: calendarItems,
-            }),
-        });
-
-        if (!res.ok) throw new Error(`FreeBusy API: ${res.status}`);
-        const data = await res.json();
-
-        // Combine busy periods from all calendars
-        const workBusy = data?.calendars?.[calendarId]?.busy || [];
-        const personalBusy = personalCalendar !== calendarId
-            ? (data?.calendars?.[personalCalendar]?.busy || [])
-            : [];
-        const busyPeriods = [...workBusy, ...personalBusy].map(b => ({
-            start: new Date(b.start),
-            end: new Date(b.end),
-        }));
-
-        // Generate all possible 30-min slots
-        const daySlots = [];
-        for (let hour = BUSINESS_HOURS.start; hour < BUSINESS_HOURS.end; hour++) {
-            for (let min = 0; min < 60; min += 30) {
-                const slotStart = new Date(`${dateStr}T${pad(hour)}:${pad(min)}:00-06:00`);
-                const slotEnd = new Date(slotStart.getTime() + SESSION_DURATION_MIN * 60 * 1000);
-
-                // Skip past slots and slots too soon
-                if (slotStart < minBookingTime) continue;
-
-                // Skip slots that overlap with busy periods
-                const isBusy = busyPeriods.some(b =>
-                    slotStart < b.end && slotEnd > b.start
-                );
-                if (isBusy) continue;
-
-                const period = hour >= 12 ? 'PM' : 'AM';
-                const displayHour = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
-                daySlots.push(`${displayHour}:${pad(min)} ${period}`);
-            }
+            body: JSON.stringify(eventBody),
         }
+    );
 
-        if (daySlots.length > 0) {
-            const dayLabel = candidate.toLocaleDateString('en-US', {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-                timeZone: timezone,
-            });
-            slots.push({ dayLabel, date: dateStr, times: daySlots });
-            daysFound++;
-        }
+    if (!res.ok) {
+        throw new Error(`Calendar API ${res.status}: ${await res.text()}`);
     }
 
-    return slots;
-}
+    const event = await res.json();
+    const meetLink = event.hangoutLink ||
+        event?.conferenceData?.entryPoints?.find(p => p?.uri)?.uri || null;
 
-/**
- * Fallback: generate default business hour slots (no Google API).
- */
-function getDefaultSlots(timezone) {
-    const slots = [];
-    const now = new Date();
-    let daysFound = 0;
-    let dayOffset = 1;
+    console.log('[Calendar] Event created:', event.id, '| Meet:', meetLink);
 
-    while (daysFound < 5) {
-        const candidate = new Date(now);
-        candidate.setDate(now.getDate() + dayOffset);
-        dayOffset++;
-
-        const dayOfWeek = candidate.getDay();
-        if (dayOfWeek === 0 || dayOfWeek === 6) continue;
-
-        const dayLabel = candidate.toLocaleDateString('en-US', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-            timeZone: timezone,
-        });
-
-        const dateStr = candidate.toISOString().split('T')[0];
-        const times = [];
-        for (let hour = BUSINESS_HOURS.start; hour < BUSINESS_HOURS.end; hour++) {
-            const period = hour >= 12 ? 'PM' : 'AM';
-            const displayHour = hour > 12 ? hour - 12 : hour;
-            times.push(`${displayHour}:00 ${period}`);
-        }
-
-        slots.push({ dayLabel, date: dateStr, times });
-        daysFound++;
-    }
-
-    return slots;
-}
-
-/**
- * Book a 30-minute discovery session on Google Calendar.
- * Creates event with attendees (sends email invites) and Google Meet link.
- */
-async function bookAppointment({ caller_name, caller_email, date_time, notes, demo }) {
-    const appointmentDate = new Date(date_time);
-    const endDate = new Date(appointmentDate.getTime() + SESSION_DURATION_MIN * 60 * 1000);
-
-    const friendlyTime = appointmentDate.toLocaleString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZone: TIMEZONE,
-    });
-
-    const calendarId = process.env.CALENDAR_ID;
-    const hasGoogleCreds = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_REFRESH_TOKEN && calendarId;
-
-    if (!hasGoogleCreds) {
-        console.log('[Calendar] Google credentials not set — booking logged only');
-        return { success: true, friendlyTime, meetLink: null, eventId: null };
-    }
-
-    try {
-        const accessToken = await getAccessToken();
-
-        // Every persona books onto one calendar, so the title has to say which
-        // demo took the call. The meeting is a CushLabs AI strategy consultation
-        // in all cases — the caller reached a demonstration business, and that
-        // is what the tag records. No label (Clara, or an assistant ID we
-        // cannot resolve) reproduces exactly the title this service produced
-        // before.
-        const demoTag = demo ? ` (${demo})` : '';
-
-        const eventBody = {
-            summary: `AI Strategy Consultation — CushLabs${demoTag}: ${caller_name}`,
-            description: `AI Strategy Consultation — CushLabs.ai${demo ? `\nDemo: ${demo}` : ''}\nName: ${caller_name}\nEmail: ${caller_email}${notes ? `\nNotes: ${notes}` : ''}`,
-            start: { dateTime: date_time, timeZone: TIMEZONE },
-            end: { dateTime: endDate.toISOString(), timeZone: TIMEZONE },
-            attendees: [
-                { email: caller_email },
-                { email: COACH_EMAIL },
-            ],
-            conferenceData: {
-                createRequest: {
-                    requestId: `cushlabs-voice-${Date.now()}-${Math.random().toString(36).substring(7)}`,
-                    conferenceSolutionKey: { type: 'hangoutsMeet' },
-                },
-            },
-            reminders: {
-                useDefault: false,
-                overrides: [
-                    { method: 'email', minutes: 24 * 60 },
-                    { method: 'email', minutes: 60 },
-                ],
-            },
-        };
-
-        const res = await fetch(
-            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=all`,
-            {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${accessToken}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(eventBody),
-            }
-        );
-
-        if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(`Calendar API ${res.status}: ${errText}`);
-        }
-
-        const event = await res.json();
-        const meetLink = event.hangoutLink ||
-            event?.conferenceData?.entryPoints?.find(p => p?.uri)?.uri || null;
-
-        console.log('[Calendar] Event created:', event.id, '| Meet:', meetLink);
-
-        return {
-            success: true,
-            friendlyTime,
-            meetLink,
-            eventId: event.id,
-            attendees: [caller_email, COACH_EMAIL],
-        };
-    } catch (err) {
-        console.error('[Calendar] Failed to create event:', err.message);
-        throw err;
-    }
+    return {
+        success: true,
+        friendlyTime,
+        meetLink,
+        eventId: event.id,
+        attendees: [caller_email, COACH_EMAIL],
+    };
 }
 
 function pad(n) {
@@ -303,4 +330,4 @@ function pad(n) {
 // getAccessToken is exported for services/outbound/owner-calendar.js, which books
 // the outbound owner call through its own code path and shares only the access
 // cache with this file.
-module.exports = { getAvailableSlots, bookAppointment, getAccessToken };
+module.exports = { getAvailableSlots, bookAppointment, getAccessToken, SlotError };

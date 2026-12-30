@@ -50,13 +50,17 @@ require.cache[require.resolve(path.join(servicesDir, "calendar.js"))] = {
   filename: require.resolve(path.join(servicesDir, "calendar.js")),
   loaded: true,
   exports: {
-    getAvailableSlots: async () => [
-      {
-        dayLabel: "Monday, April 7",
-        date: "2026-04-07",
-        times: ["10:00 AM", "2:00 PM"],
-      },
-    ],
+    getAvailableSlots: async () => ({
+      timezone: "America/New_York",
+      days: [
+        {
+          dayLabel: "Monday, April 7",
+          date: "2026-04-07",
+          offset: "-04:00",
+          times: ["10:00 AM", "2:00 PM"],
+        },
+      ],
+    }),
     bookAppointment: async () => ({
       success: true,
       friendlyTime: "Monday, April 7, 10:00 AM",
@@ -451,7 +455,7 @@ describe("Server", () => {
         AUTH,
       );
       assert.equal(res.status, 200);
-      assert.ok(res.body.results[0].result.includes("available slots"));
+      assert.ok(res.body.results[0].result.includes("[2026-04-07, offset -04:00]"));
     });
 
     it("handles book_appointment — missing params", async () => {
