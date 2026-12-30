@@ -51,8 +51,8 @@ ssh deploy@178.156.192.117 'docker logs --tail 50 voice-agent'
 
 They live in one env file on the box, next to the compose file:
 `~/apps/cushlabs-prod-server/.env.voice-agent`. Nothing is stored in a hosting dashboard.
-`.env.example` in this repo is a starting point, not the full list: on 2026-12-29 it did not
-include the four Google Calendar names or `SENTRY_DSN`.
+`.env.example` in this repo lists every name the code reads, grouped and labelled required or
+recommended.
 
 `services/env.js` checks them at startup:
 

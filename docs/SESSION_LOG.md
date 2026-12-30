@@ -45,8 +45,8 @@ is kept at `~/.env-backups/` on the box._
 
 _Closed 2026-12-29: `docs/DEPLOYMENT.md` no longer describes Render. The body was rewritten for
 the Hetzner box from facts read off the running system the same night, and the Render text was
-removed rather than kept under a banner. `.env.example` still lacks the four Google Calendar
-names and `SENTRY_DSN`; the permission settings block edits to it, so the new doc says so._
+removed rather than kept under a banner. `.env.example` was completed the next day: every name the code reads, with
+`GROQ_API_KEY` dropped because nothing reads it._
 
 _Closed 2026-08-07: auto reload turned OFF by Robert. **The credit balance is now the spend
 ceiling, and on Vapi it is the only one that exists** — no spending limit, no monthly budget,
