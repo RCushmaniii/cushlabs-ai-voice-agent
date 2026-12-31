@@ -113,6 +113,13 @@ See `.env` on VPS at `~/apps/cushlabs-prod-server/.env.voice-agent`. Key vars in
 - The `CARTESIA_API_KEY` in the env is dead (Cartesia returns 401) and nothing at runtime uses it:
   Vapi voices come from Vapi's own Cartesia account.
 
+### Web demo assistants: the repo is the source of truth
+
+`services/web-assistants.js` defines their tools, booking rules and founder facts. After changing it,
+deploy, then run `docker exec voice-agent node scripts/sync-assistants.js` on the box. Edits made to a
+prompt in the Vapi dashboard are overwritten (Clara entirely; the demo personas only below the
+`CUSHLABS SHARED RULES` marker). The outbound setter is separate: `scripts/outbound/create-assistant.js`.
+
 ## Production Deployment — Hetzner VPS
 
 - **Hosted on:** Hetzner VPS (cushlabs-prod-01) via Docker
