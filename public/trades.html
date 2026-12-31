@@ -1672,6 +1672,7 @@
     <script type="module">
       import VapiModule from "https://cdn.jsdelivr.net/npm/@vapi-ai/web@2.5.2/+esm";
       const Vapi = VapiModule.default || VapiModule;
+      import { attachEmailBox } from "/js/email-box.js";
 
       const voiceBtn = document.getElementById("voiceBtn");
       const micIcon = document.getElementById("micIcon");
@@ -1703,6 +1704,7 @@
           assistantId = config.assistantId;
 
           vapi = new Vapi(config.publicKey);
+          attachEmailBox(vapi);
 
           vapi.on("call-start", () => {
             isCallActive = true;

@@ -128,3 +128,18 @@ describe("the email about a failed booking", () => {
     assert.match(body["Requested time"], /Thursday, December 31.*10:00 AM/);
   });
 });
+
+describe("the email box", () => {
+  const { readFileSync } = require("node:fs");
+  const page = (name) => readFileSync(require.resolve(`../public/${name}.html`), "utf8");
+
+  it("is on every page with a web call, and only those assistants mention it", () => {
+    for (const name of ["index", "medspa", "trades", "nyc-coaching"]) {
+      assert.match(page(name), /attachEmailBox\(vapi\)/, name);
+    }
+    for (const [name, config] of Object.entries(WEB_ASSISTANTS)) {
+      const told = prompt(buildModel(live(), config)).includes("TYPED EMAIL");
+      assert.equal(told, name !== "VAPI_ASSISTANT_ID_REALESTATE", name);
+    }
+  });
+});
