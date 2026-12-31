@@ -17,15 +17,21 @@ for it. Verified against this codebase and the live box on arrival.
 
 ---
 
-- [ ] **No test call has shown the web demos booking a real event.** A parallel session merged
-      #89 on 2026-12-30 and deployed `0ed3b52` (box container created 2026-12-31 00:20 UTC, healthy).
-      It moved tools, booking rules and founder facts into `services/web-assistants.js`, written to
-      Vapi by `scripts/sync-assistants.js`. Read from Vapi afterwards: all ten assistants now carry
-      a `tools` field, where James, Sophia and Mike had none that morning. Tool names were not read
-      and no call was placed. _Blocks:_ calling the scheduling demos a booking product.
-      _Closes when:_ one English and one Spanish call per persona books, and each event is on the
-      calendar at the hour the caller was told. David's tour booking is part of this: the tool text
-      in the repo now asks for the UTC offset (`services/web-assistants.js:121`), untested on a call.
+- [ ] **Voice library on the four web pages is reported unsupported.** A browser call on 2026-12-30
+      logged `daily-js version 0.85.0 is no longer supported`. Pages load `@vapi-ai/web@2.5.2`; npm
+      has 3.1.1. Calls still connect. _Blocks:_ every website call if Daily turns it off, including the
+      January demo. _Closes when:_ the SDK is upgraded and a live call connects with no such warning.
+
+- [ ] **James, Sophia, Mike and David have not booked in a test.** Only Clara has (typed chat in both
+      languages, and a voice call by Robert in English). The others received the same tools and rules
+      from `services/web-assistants.js`. _Blocks:_ showing those demos as booking demos.
+      _Closes when:_ one call per persona and language books at the hour the caller was told.
+
+- [ ] **An alert email can be dropped without an error.** Formspree accepted a sample with an
+      `example.com` address and it never arrived; a second with a real address did. Spam filtering is
+      the likely cause, not confirmed. _Blocks:_ hearing about a failed booking when the caller's
+      address was misheard. _Closes when:_ the Formspree spam list is read, or alerts go by a sender
+      that reports delivery.
 
 - [ ] **Booking works for one business only: CushLabs.** `services/calendar.js` hard-codes one
       Google calendar, one time zone, 9 to 5 hours, a 30-minute visit and one event title, for every
@@ -35,7 +41,8 @@ for it. Verified against this codebase and the live box on arrival.
       ("make changes to events"). No sign-in flow, no per-client keys. 3. Refuse to book when the call's client cannot be identified. Ships with step 1. 4. Microsoft or booking-software adapters only when a client needs one. Microsoft sends an
       unverified publisher's calendar request to the client's IT admin, so it is not one click.
       _Closes when:_ a second business's assistant books onto that business's calendar on a test
-      call, and a call from an unknown assistant is refused.
+      call, and a call from an unknown assistant is refused. Phone delivery and the questions for a
+      first client are in `docs/CLIENT-DELIVERY.md`.
 
 ---
 
@@ -89,6 +96,45 @@ genuine run, never to merge past it. Re-run on the same HEAD went green in 21s; 
 suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
+
+## Session: 2026-12-30, evening (demo booking made to work, typed email box, client delivery written down)
+
+**Outcome:** Clara books, changes and cancels real calendar events on the live demo, and a web caller
+can type their email. PRs #87 to #89, #91 to #94, all deployed.
+
+### Accomplished
+
+- Google Calendar calls time out; a reply with no event ID is not a booking.
+- Every web assistant has booking tools and founder facts. The repo is the source of truth
+  (`services/web-assistants.js`, written to Vapi by `scripts/sync-assistants.js`).
+- A second booking in the same call replaces the first; `cancel_booking` removes only that one.
+- Failed bookings and leads are emailed to Robert. Limits: 1 per call, 2 per email a day, 10 a day.
+- Email box during web calls, verified on a live call. Invite, accept and cancel verified with Yahoo.
+- `docs/CLIENT-DELIVERY.md`: website button and phone forwarding, calendar plan.
+
+### Decisions Made
+
+- Phone and website are one product; phone clients get busy/no-answer forwarding, built when a
+  first client is named.
+- Calendar events are created before the old one is deleted, so a failure never leaves neither.
+
+### Immediate Next Steps
+
+- [ ] Upgrade the Vapi web SDK (don't break what is being shown to people: top of the ladder).
+- [ ] Robert: book by voice once using the email box, before 2027-01-11.
+- [ ] Name a first client, their booking system, website or phone, and carrier.
+
+### Technical Debt
+
+- Which booking belongs to a live call is held in memory; a restart mid-call loses it.
+
+### Testing notes
+
+- A live web call can be driven headless: Chromium fake microphone, then `vapi.send` add-message
+  with role `user`. Mid-call `system` messages were ignored by the assistant.
+- Two workflows start on merge; wait for "Build & push image" by name before deploying.
+
+---
 
 ## Session: 2026-12-30 (Vapi key replaced, example template completed, calendar plan for paying clients)
 
