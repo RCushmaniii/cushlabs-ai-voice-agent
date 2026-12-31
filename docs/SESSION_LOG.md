@@ -17,11 +17,6 @@ for it. Verified against this codebase and the live box on arrival.
 
 ---
 
-- [ ] **Voice library on the four web pages is reported unsupported.** A browser call on 2026-12-30
-      logged `daily-js version 0.85.0 is no longer supported`. Pages load `@vapi-ai/web@2.5.2`; npm
-      has 3.1.1. Calls still connect. _Blocks:_ every website call if Daily turns it off, including the
-      January demo. _Closes when:_ the SDK is upgraded and a live call connects with no such warning.
-
 - [ ] **James, Sophia, Mike and David have not booked in a test.** Only Clara has (typed chat in both
       languages, and a voice call by Robert in English). The others received the same tools and rules
       from `services/web-assistants.js`. _Blocks:_ showing those demos as booking demos.
@@ -45,6 +40,12 @@ for it. Verified against this codebase and the live box on arrival.
       first client are in `docs/CLIENT-DELIVERY.md`.
 
 ---
+
+_Closed 2026-12-30: the four call pages load `@vapi-ai/web` 3.1.1 (daily-js 0.94.0), PR #96, deployed
+as `418d441`. A real call on each live page connected, heard a spoken question, answered it and hung up,
+with no "no longer supported" error. Spanish, the typed email box and Firefox were checked the same way
+before the deploy, on the live origin. The microphone is now requested before the call is created, so a
+visitor without microphone access no longer starts a paid call. Safari and iPhone were not checked._
 
 _Closed 2026-12-30: Vapi accepts the private key again. The dashboard showed no private key at
 all, so the one in both env files had been deleted; when and by what is not known. A new key,
@@ -120,7 +121,7 @@ can type their email. PRs #87 to #89, #91 to #94, all deployed.
 
 ### Immediate Next Steps
 
-- [ ] Upgrade the Vapi web SDK (don't break what is being shown to people: top of the ladder).
+- [x] Upgrade the Vapi web SDK (don't break what is being shown to people: top of the ladder).
 - [ ] Robert: book by voice once using the email box, before 2027-01-11.
 - [ ] Name a first client, their booking system, website or phone, and carrier.
 
