@@ -46,6 +46,20 @@ The average hides the real risk. Roofers in one city all get calls after the sam
 pay-as-you-go plan lists 4 lines, and extra lines are $10 a month each, so lines should be bought
 for the busy hour, not the average.
 
+## What clients would still share
+
+Two accounts keep the demos away from clients. They do not keep clients away from each other.
+
+| Shared by every client       | What happens                                                    | Control                                                                                     | Today                                     |
+| ---------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Credit balance               | At zero, no client's phone is answered                          | Low-balance alert, and a refill rule Robert approves                                        | Not set up. Needed before the first client |
+| Call lines (4 on this plan)  | A fifth call at the same moment is not answered by the assistant | Count the busiest hour, buy lines at $10 a month, send overflow to the client's own number | Not set up. Needed before the first client |
+| One client's heavy month     | It spends the shared balance faster                             | Minutes counted per client, two alerts                                                      | Built. It alerts, it does not refuse       |
+| Vapi itself                  | No client's phone is answered                                   | Forwarding set at the client's phone company, not in Vapi                                   | Telephone phase                           |
+| The account's keys           | Whoever holds them can reach every client's calls               | Keep them only on the server, and replace them if exposed                                   | Same practice as the demos                |
+
+No new account and no automatic payment has been set up or approved.
+
 ## If the credit runs out
 
 With automatic refill off, Vapi freezes the subscription and no new call can start. For the demos that

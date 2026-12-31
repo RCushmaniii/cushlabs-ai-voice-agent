@@ -93,3 +93,19 @@ How clients should share or split Vapi accounts: `docs/VAPI-ACCOUNTS.md`.
 - What do they book in: Google Calendar, Outlook or booking software?
 - Website button, phone, or both?
 - For phone: who is their carrier or phone system, and do callers expect a Mexican or US number?
+
+## Which email service sends client alerts
+
+Formspree, for the first clients. Reviewed 2026-12-30 against Resend and Brevo.
+
+- **Why not a sender on our own domain yet.** In August 2026 mail from `robert@cushlabs.ai`, correctly
+  set up through Brevo, landed in spam at Yahoo and at an unrelated Gmail. The client portal's
+  `docs/EMAIL-DELIVERABILITY.md` concludes the cause is the domain's low volume and that changing provider
+  would not fix it. Resend would send from the same domain. That was not tested with Resend itself.
+- **What Resend does better.** It refuses with an error when over its limit, and reports delivery and
+  bounces. Its free plan is 3,000 a month and 100 a day. Formspree does neither, and its free plan is 50.
+- **Change over when** a test alert to a real client's inbox does not arrive, or the number of alerts
+  outgrows Formspree's plan. Only `services/notify.js` and one setting would change.
+
+An email that does not arrive never loses a request: it stays in the record, and
+`node scripts/recover.js` lists it if the alert was refused.

@@ -67,6 +67,8 @@ function once(ctx, kind, details, work) {
         : null;
     let row = null;
     if (key) {
+      // Before anything can fail: even a write that timed out may have landed.
+      recovery.schedule();
       try {
         const saved = await ledger.begin({
           businessId: business.id,
@@ -97,7 +99,6 @@ function once(ctx, kind, details, work) {
       } catch (err) {
         console.error(`[Ledger] ${kind} outcome not saved:`, err.message);
       }
-      recovery.schedule();
     }
     return result;
   })();
@@ -113,9 +114,17 @@ function toIso(dateTime) {
 
 // ── What the assistant may say ────────────────────────────────────────────
 
-/** What to promise after a failure, depending on what is actually in place. */
+/** An email alone is not a commitment: nothing would show it had been missed. */
+const sentOnly = ({ name, fallback }) =>
+  `A message was sent to ${name}, but the request is not on record. Say only that a message was sent. Do not promise that anyone will get back to them. ${fallback}`;
+
+/**
+ * What to promise after a failure, depending on what is actually in place.
+ * Only a stored request, which names the person responsible, allows a promise.
+ */
 function followUp({ business }, { notified, stored }) {
   const { name, fallback } = business.followUp;
+  if (notified && !stored) return sentOnly(business.followUp);
   if (notified) {
     return business.isDemo
       ? `Their name, email and requested time have been sent to ${name}, who will confirm by email.`
@@ -423,7 +432,7 @@ async function placeBooking(ctx, details, notice, row, eventId) {
     ? await removeReplaced(ctx, details, earlier.eventId, row)
     : null;
   if (leftOver) {
-    result += ` The earlier time could NOT be removed yet and may still show on the calendar. Tell the caller the new time is the right one and that ${business.followUp.name} will remove the earlier one.`;
+    result += ` The earlier time could NOT be removed yet and may still show on the calendar. Tell the caller the new time is the right one${row ? ` and that ${business.followUp.name} will remove the earlier one` : ""}.`;
   }
   remember({ result, eventId: booked.eventId });
   if (business.isDemo) await keepDemoRecords(ctx, details);
@@ -489,40 +498,73 @@ function cancel(ctx) {
   const { name } = business.followUp;
   const fields = { assistant: ctx.demo || business.name };
   const notice = { subject: "Cancel a booking by hand", fields };
+  const describe = (booking) => {
+    fields.name = booking.name;
+    fields.event_id = [booking.eventId, booking.alsoMaybe]
+      .filter(Boolean)
+      .join(", ");
+  };
+  const known = madeThisCall.get(callKey(ctx));
+  if (known?.eventId) describe(known);
 
   return once(ctx, "cancel", { notice }, async (row) => {
+    /** Nothing was sent to the calendar. A person has to do it. */
+    const notDone = async () => {
+      const saved = { stored: Boolean(row) };
+      saved.notified = await notifyOwner(notice.subject, fields, business);
+      return {
+        status: "failed",
+        notified: saved.notified,
+        notice,
+        cleanupEventId: null,
+        result: `The booking is NOT cancelled. Say so plainly. ${followUp(ctx, saved)}`,
+      };
+    };
+
     let earlier;
     try {
       earlier = await earlierBooking(ctx, row);
+      if (!row && !business.isDemo)
+        throw new Error("the request is not stored");
     } catch (err) {
-      console.error("[Booking] Earlier booking not readable:", err.message);
+      console.error("[Booking] Stopped before cancelling:", err.message);
+      if (!business.isDemo || !earlier) return notDone();
     }
     if (!earlier?.eventId) {
       return {
         status: "failed",
-        result: `You can only cancel a booking made during this call, and there is none. Take their name, ${business.isDemo ? "email" : "phone number"} and the appointment time, send them with save_lead, and say ${name} will cancel it. Do not say it is cancelled.`,
+        result: `You can only cancel a booking made during this call, and there is none. Take their name, ${business.isDemo ? "email" : "phone number"} and the appointment time, and send them with save_lead for ${name}. Promise only what its answer allows. Do not say it is cancelled.`,
       };
     }
     const { eventId } = earlier;
+    describe(earlier);
+    // With two possible events, which one to remove is a person's decision.
+    if (earlier.unresolved) return notDone();
+
+    // Which event is being removed is written down before it is removed, so a
+    // lost reply or a restart leaves something to finish from.
+    if (row) {
+      try {
+        await ledger.update(row.id, { cleanupEventId: eventId, notice });
+      } catch (err) {
+        console.error("[Ledger] Cancellation not recorded:", err.message);
+        if (!business.isDemo) return notDone();
+      }
+    }
     try {
-      if (earlier.unresolved)
-        throw new Error("a change in this call is unresolved");
       await cancelEvent(business, eventId);
     } catch (err) {
       console.error("[Calendar] Error cancelling:", err.message);
-      fields.name = earlier.name;
-      fields.event_id = [eventId, earlier.alsoMaybe].filter(Boolean).join(", ");
       const saved = { stored: Boolean(row) };
       saved.notified = await notifyOwner(notice.subject, fields, business);
       // The event may or may not still be there, so a repeat must look first.
       madeThisCall.set(callKey(ctx), { ...earlier, unconfirmed: true });
       return {
-        // With two possible events, which one to remove is a person's decision.
-        status: earlier.unresolved ? "failed" : "unconfirmed",
+        status: "unconfirmed",
         notified: saved.notified,
         notice,
-        cleanupEventId: earlier.unresolved ? null : eventId,
-        result: `It could not be cancelled. Say so plainly. ${followUp(ctx, saved)}`,
+        cleanupEventId: eventId,
+        result: `The cancellation could not be confirmed, so the appointment may still be on the calendar. Say so plainly and do not say it is cancelled. ${followUp(ctx, saved)}`,
       };
     }
     madeThisCall.set(callKey(ctx), {
@@ -534,6 +576,7 @@ function cancel(ctx) {
       await quietly(ledger.setEventStatus(business.id, eventId, "cancelled"));
     return {
       status: "confirmed",
+      cleanupEventId: null,
       result: business.isDemo
         ? "The booking is cancelled and the cancellation has been emailed. Tell the caller."
         : "The booking is cancelled. Tell the caller.",
@@ -594,7 +637,7 @@ function takeDetails(ctx, lead, subject, fields) {
     if (stored && notified) {
       result = `Lead saved and sent to ${name}. Thank the caller and say ${name} will follow up.`;
     } else if (notified) {
-      result = `The details were sent to ${name}. Thank the caller and say ${name} will follow up.`;
+      result = sentOnly(business.followUp);
     } else if (stored) {
       result = `The details are saved, but ${name} has not been alerted yet. Say the request is recorded for ${name}. Do not promise when they will hear back.`;
     } else {

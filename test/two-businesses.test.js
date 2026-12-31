@@ -184,7 +184,12 @@ async function fakeGoogle(url, { method = "GET", body } = {}) {
     return reply(200, event);
   }
   if (method === "DELETE") {
+    await google.onDelete?.();
     if (google.deleteFails) return reply(500);
+    if (google.deleteLost) {
+      entries.delete(eventId);
+      throw new DOMException("timed out", "TimeoutError");
+    }
     return reply(entries.delete(eventId) ? 204 : 404);
   }
   return entries.has(eventId) ? reply(200, entries.get(eventId)) : reply(404);
@@ -760,7 +765,7 @@ describe("problems found in review", () => {
     const visit = { caller_phone: "4045558101" };
     await bookRoof(id, visit);
     google.deleteFails = true;
-    assert.match(await cancelIt(id), /could not be cancelled/);
+    assert.match(await cancelIt(id), /could not be confirmed|NOT cancelled/);
     google.deleteFails = false;
     assert.match(await bookRoof(id, visit), booked);
     await settle();
@@ -841,7 +846,7 @@ describe("problems found in review", () => {
     google.insert = "lost-after";
     await bookRoof(id, { ...visit, date_time: "2027-01-07T15:00:00-05:00" });
     google.insert = null;
-    assert.match(await cancelIt(id), /could not be cancelled/);
+    assert.match(await cancelIt(id), /could not be confirmed|NOT cancelled/);
     for (let i = 0; i < 3; i++) await settle();
     const alerts = emails.filter((e) => /Cancel a booking/.test(e.subject));
     assert.equal(alerts.length, 1);
@@ -882,6 +887,184 @@ describe("problems found in review", () => {
   });
 });
 
+describe("cancelling needs a record first", () => {
+  const cancelIt = (id, options) =>
+    tool("assistant-a", id, "cancel_booking", {}, options);
+  const deletes = () => google.requests.filter((r) => r.startsWith("DELETE"));
+  const settle = () => recover({ olderThanSeconds: 0 });
+
+  it("leaves a client's calendar alone when the database is down", async () => {
+    const id = newCall();
+    await bookRoof(id);
+    databaseUp = false;
+    const result = await cancelIt(id);
+    assert.match(result, /NOT cancelled/);
+    assert.doesNotMatch(result, /is cancelled|will contact|will cancel/);
+    assert.deepEqual(deletes(), []);
+    assert.equal(events("calendar-a").length, 1);
+    assert.match(emails.at(-1).subject, /Cancel a booking by hand/);
+    assert.equal(emails.at(-1).fields.event_id, events("calendar-a")[0].id);
+  });
+
+  it("cancels when asked again once the database is back", async () => {
+    const id = newCall();
+    await bookRoof(id);
+    databaseUp = false;
+    await cancelIt(id);
+    databaseUp = true;
+    assert.match(await cancelIt(id), /^The booking is cancelled/);
+    assert.equal(events("calendar-a").length, 0);
+  });
+
+  it("records which event it is removing before removing it", async () => {
+    const id = newCall();
+    await bookRoof(id);
+    const [{ id: eventId }] = events("calendar-a");
+    let during;
+    google.onDelete = async () => (during = (await requests()).at(-1));
+    await cancelIt(id);
+    assert.equal(during.kind, "cancel");
+    assert.equal(during.cleanup_event_id, eventId);
+    assert.equal((await requests()).at(-1).cleanup_event_id, null);
+  });
+
+  it("does not remove it when that record cannot be written", async () => {
+    const id = newCall();
+    await bookRoof(id);
+    const normal = ledger.update;
+    ledger.update = async () => {
+      throw new Error("database is down");
+    };
+    try {
+      assert.match(await cancelIt(id), /NOT cancelled/);
+    } finally {
+      ledger.update = normal;
+    }
+    assert.deepEqual(deletes(), []);
+  });
+
+  it("claims nothing when the reply is lost, then reports what happened", async () => {
+    const id = newCall();
+    await bookRoof(id);
+    google.deleteLost = true;
+    assert.match(await cancelIt(id), /could not be confirmed/);
+    google.deleteLost = false;
+    emails = [];
+    await settle();
+    assert.deepEqual(
+      (await requests()).map((r) => [r.kind, r.status, r.cleanup_event_id]),
+      [
+        ["booking", "cancelled", null],
+        ["cancel", "confirmed", null],
+      ],
+    );
+    assert.equal(emails.at(-1).subject, "A booking was cancelled");
+  });
+
+  it("finishes a cancellation the process stopped in the middle of", async () => {
+    for (const removed of [true, false]) {
+      const id = newCall();
+      await bookRoof(id);
+      // The process stops as the request goes out: nothing after it is saved.
+      const normal = ledger.update;
+      google.onDelete = () => {
+        ledger.update = async () => {
+          throw new Error("stopped");
+        };
+      };
+      google.deleteFails = !removed;
+      await cancelIt(id);
+      ledger.update = normal;
+      google.onDelete = null;
+      google.deleteFails = false;
+      assert.equal((await requests()).at(-1).status, "pending");
+      emails = [];
+      await settle();
+      assert.equal(events("calendar-a").length, 0);
+      assert.equal((await requests()).at(-1).status, "confirmed");
+      assert.equal(emails.at(-1).subject, "A booking was cancelled");
+      assert.equal(emails.at(-1).fields.name, "Ana Ruiz");
+    }
+  });
+
+  it("does not say there is no booking when it cannot tell", async () => {
+    const normal = ledger.bookingsInCall;
+    ledger.bookingsInCall = async () => {
+      throw new Error("database is down");
+    };
+    try {
+      const result = await cancelIt(newCall());
+      assert.match(result, /NOT cancelled/);
+      assert.doesNotMatch(result, /there is none/);
+    } finally {
+      ledger.bookingsInCall = normal;
+    }
+  });
+
+  it("still cancels on the demo without a ledger", async () => {
+    const id = newCall();
+    await tool("demo-clara", id, "book_appointment", {
+      caller_name: "Eva",
+      caller_email: "eva9@example.com",
+      date_time: "2027-01-07T10:00:00-06:00",
+      timezone: "America/Mexico_City",
+    });
+    databaseUp = false;
+    assert.match(
+      await tool("demo-clara", id, "cancel_booking", {}),
+      /^The booking is cancelled/,
+    );
+    assert.equal(events("demo-calendar").length, 0);
+  });
+});
+
+describe("promising that someone will follow up", () => {
+  const promise = /will (follow up|contact|confirm|cancel|remove)/;
+  const lead = (assistant) =>
+    tool(assistant, newCall(), "save_lead", {
+      caller_name: "Ana Ruiz",
+      contact_info: "404-555-1234",
+      interest: "Leak",
+    });
+  const failedBooking = () => {
+    google.insert = "lost-before";
+    return bookRoof(newCall());
+  };
+
+  // stored, notified, what must be said, whether a promise is allowed
+  for (const [stored, notified, says, promised] of [
+    [true, true, /sent to the office/, true],
+    [true, false, /recorded for the office/, false],
+    [false, true, /message was sent to the office/, false],
+    [false, false, /could NOT be sent. Ask them to call 404-555-0199/, false],
+  ]) {
+    it(`storage ${stored ? "up" : "down"}, email ${notified ? "up" : "down"}`, async () => {
+      await lead("assistant-a"); // settings are in memory
+      for (const ask of [() => lead("assistant-a"), failedBooking]) {
+        databaseUp = stored;
+        emailUp = notified;
+        const result = await ask();
+        assert.match(result, says);
+        assert.equal(promise.test(result), promised, result);
+        if (!promised) assert.match(result, /Do not promise|could NOT be sent/);
+      }
+      databaseUp = emailUp = true;
+      if (stored) {
+        assert.ok((await requests()).every((r) => r.assigned_to === "Dana"));
+        await recover({ olderThanSeconds: 0 });
+        assert.ok((await requests()).every((r) => r.notified));
+      }
+    });
+  }
+
+  it("holds for the demos too", async () => {
+    databaseUp = demoTablesUp = false;
+    const result = await lead("demo-clara");
+    assert.match(result, /message was sent to Robert/);
+    assert.doesNotMatch(result, promise);
+  });
+});
+
 describe("when storage or email is down", () => {
   const lead = {
     caller_name: "Ana Ruiz",
@@ -912,8 +1095,8 @@ describe("when storage or email is down", () => {
     await save(); // settings are in memory
     databaseUp = false;
     const result = await save();
-    assert.match(result, /details were sent to the office/);
-    assert.doesNotMatch(result, /saved/);
+    assert.match(result, /message was sent to the office/);
+    assert.doesNotMatch(result, /are saved|Lead saved/);
   });
 
   it("promises nothing when neither worked", async () => {

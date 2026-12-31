@@ -217,7 +217,7 @@ function describeAvailability(business, { timezone, days }, purpose) {
     const { name } = business.followUp;
     if (days.length === 0) {
         return business.isDemo
-            ? `There are no open times in the next few weeks. Say so, take their name, email, preferred day, time and time zone, send them with save_lead or qualify_lead or qualify_buyer, and say ${name} will follow up. Do not say anything is booked.`
+            ? `There are no open times in the next few weeks. Say so, take their name, email, preferred day, time and time zone, send them to ${name} with save_lead or qualify_lead or qualify_buyer, and promise only what its answer allows. Do not say anything is booked.`
             : 'There are no open times in the next few weeks. Say so, take their name, phone number and preferred day and time, and send them with save_lead. Do not say anything is booked.';
     }
     const list = days.map((d) => `${d.dayLabel} [${d.date}, offset ${d.offset}]: ${d.times.join(', ')}`).join('. ');
@@ -246,7 +246,7 @@ function handleCheckAvailability(ctx, { timezone }) {
         timezone,
         business.isDemo ? 'a 30-minute session' : `a ${business.appointment.minutes}-minute appointment`,
         business.isDemo
-            ? 'take their name, email, preferred day, time and time zone, send them with save_lead or qualify_lead, and say Robert will confirm by email.'
+            ? 'take their name, email, preferred day, time and time zone, send them with save_lead or qualify_lead, and promise only what its answer allows.'
             : 'take their name, phone number and preferred day and time, and send them with save_lead.',
     );
 }
@@ -338,7 +338,7 @@ function handleCheckTourAvailability(ctx, { timezone }) {
         ctx,
         timezone,
         'a property tour',
-        'take their name, email, preferred day, time and time zone, send them with qualify_buyer, and say an agent will confirm by email.',
+        'take their name, email, preferred day, time and time zone, send them with qualify_buyer, and promise only what its answer allows.',
     );
 }
 

@@ -111,6 +111,12 @@ the agent is written and tested offline on `feat/client-foundation`. It is not m
 - A fresh reviewer found nine defects the tests had missed. All fixed, eight with a new test. The
   ninth stops Sentry from storing webhook bodies and was checked by the reviewer's probe.
 
+- An independent review of pull request 98 found three more: a client booking could be cancelled with no
+  record of it, recovery could stop while a recent request was still open, and an email alone was enough
+  to promise a callback. All reproduced as failing tests first, then fixed. Two related gaps fixed with
+  them: a cancel interrupted halfway forgot which event it was removing, and more than 200 open
+  requests stalled.
+
 ### Decisions Made
 
 - No named client yet. Target: Atlanta roofers, phone overflow first (Robert).
@@ -121,7 +127,8 @@ the agent is written and tested offline on `feat/client-foundation`. It is not m
 
 ### Immediate Next Steps
 
-- [ ] Independent review of the pull request, then Robert's yes to deploy.
+- [ ] Final independent review of the pull request, then Robert's yes to deploy. Steps, checks, cost and
+      rollback are in `docs/RELEASE-PHASE-1.md`.
 - [ ] After deploying: one real demo booking, changed and cancelled. Events are now created with an ID
       we choose, and only Google can confirm it accepts that.
 - [ ] Read the Formspree plan's monthly limit before the first client. The free plan is 50 for the whole

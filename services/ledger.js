@@ -25,6 +25,8 @@ const { neon } = require("@neondatabase/serverless");
 // Together with Google's limits this stays inside the 20 seconds Vapi waits.
 const DB_TIMEOUT_MS = 2500;
 const MAX_ATTEMPTS = 10;
+const FIRST_LOOK_S = 120; // long enough for the call itself to finish a request
+const RETRY_S = 590;
 
 let sql = null;
 let ready = null;
@@ -209,19 +211,39 @@ const bookingsInCall = (businessId, callId) =>
   );
 
 /**
- * Requests that still need work. Recent ones are left for the call to finish.
+ * Requests that still need work, a batch at a time. Recent ones are left for the
+ * call to finish, and ones that just failed are left for a while.
  * Automatic retries stop after MAX_ATTEMPTS; `all` includes those too, so that
  * nothing open is ever hidden from a person looking.
  */
-const openRequests = ({ olderThanSeconds = 120, all = false } = {}) =>
-  run(
+const openRequests = ({ olderThanSeconds, all = false } = {}) => {
+  const first = olderThanSeconds ?? FIRST_LOOK_S;
+  const retry = olderThanSeconds ?? (all ? FIRST_LOOK_S : RETRY_S);
+  return run(
     (q) => q`
     SELECT * FROM voice_requests
     WHERE (${all} OR attempts < ${MAX_ATTEMPTS})
-      AND updated_at <= NOW() - make_interval(secs => ${olderThanSeconds})
+      AND updated_at <= NOW() - make_interval(secs =>
+        CASE WHEN attempts = 0 THEN ${first}::float8 ELSE ${retry}::float8 END)
       AND (status IN ('pending', 'unconfirmed') OR cleanup_event_id IS NOT NULL OR notified = FALSE)
     ORDER BY id LIMIT 200`,
   );
+};
+
+/**
+ * Seconds until openRequests() will next return something, counting requests too
+ * recent to be returned now. Null when nothing is left for automatic recovery.
+ */
+const nextDue = () =>
+  run(async (q) => {
+    const [{ due }] = await q`
+      SELECT EXTRACT(EPOCH FROM MIN(updated_at + make_interval(secs =>
+        CASE WHEN attempts = 0 THEN ${FIRST_LOOK_S}::float8 ELSE ${RETRY_S}::float8 END)) - NOW())::float8 AS due
+      FROM voice_requests
+      WHERE attempts < ${MAX_ATTEMPTS}
+        AND (status IN ('pending', 'unconfirmed') OR cleanup_event_id IS NOT NULL OR notified = FALSE)`;
+    return due === null ? null : Math.max(0, Number(due));
+  });
 
 /** @returns {Promise<boolean>} true when this was the last automatic try. */
 const countAttempt = (id) =>
@@ -295,6 +317,7 @@ module.exports = {
   stillToRemove,
   bookingsInCall,
   openRequests,
+  nextDue,
   countAttempt,
   recordCall,
   monthUsage,

@@ -2,8 +2,8 @@
  * Finishes what a call could not: bookings Google never confirmed, old events
  * that would not delete, and alerts that were not delivered.
  *
- * It runs a couple of minutes after a request, and again while anything is still
- * open. It does not poll, because that would keep the database awake all day.
+ * It runs a couple of minutes after a request, and again whenever the ledger says
+ * something open is due. With nothing open it stops. It does not poll, because that would keep the database awake all day.
  * `node scripts/recover.js` lists what is open and runs it by hand.
  */
 
@@ -13,25 +13,38 @@ const { notifyOwner } = require("./notify");
 const { DEMO, DEMO_ID } = require("./businesses");
 
 const FIRST_LOOK_MS = 130000; // after ledger.openRequests starts showing a request
-const NEXT_LOOK_MS = 600000;
+const NEXT_LOOK_MS = 600000; // when the database could not be read
+
+const MARGIN_MS = 5000; // so a request is surely due, and batches are spaced out
 
 let timer = null;
+let timerAt = 0;
 let running = null;
 
-/** Look again after a delay. Does nothing if a look is already due. */
+/** Look again after a delay. If a look is already due, the earlier one is kept. */
 function schedule(delay = FIRST_LOOK_MS) {
-  if (timer) return;
-  timer = setTimeout(async () => {
-    timer = null;
-    try {
-      const { left } = await recover();
-      if (left) schedule(NEXT_LOOK_MS);
-    } catch (err) {
-      console.error("[Recovery] Could not run:", err.message);
-      schedule(NEXT_LOOK_MS);
-    }
-  }, delay);
+  const at = Date.now() + delay;
+  if (timer) {
+    if (timerAt <= at) return;
+    clearTimeout(timer);
+  }
+  timerAt = at;
+  timer = setTimeout(look, delay);
   timer.unref();
+}
+
+async function look() {
+  timer = null;
+  try {
+    await recover();
+    // Asked of the database rather than of this run, which skips requests that
+    // are too recent and stops at one batch.
+    const seconds = await ledger.nextDue();
+    if (seconds !== null) schedule(seconds * 1000 + MARGIN_MS);
+  } catch (err) {
+    console.error("[Recovery] Could not run:", err.message);
+    schedule(NEXT_LOOK_MS);
+  }
 }
 
 /** @returns {Promise<{done: number, left: number}>} */

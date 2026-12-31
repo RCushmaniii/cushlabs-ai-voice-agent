@@ -108,7 +108,9 @@ describe("booking through the webhook", () => {
     calendarError = new Error("Calendar API 500");
     const result = await book("k2", "ana2@example.com");
     assert.match(result, /nothing is booked/);
-    assert.match(result, /have been sent to Robert/);
+    // There is no database here, so the email is all there is.
+    assert.match(result, /message was sent to Robert/);
+    assert.doesNotMatch(result, /will (confirm|follow up)/);
     assert.equal(sent[0].fields.email, "ana2@example.com");
     assert.equal(sent[0].fields.requested_time, "2027-01-05T11:00:00-06:00");
   });
