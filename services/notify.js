@@ -1,5 +1,10 @@
 /**
- * Email the owner about a lead or a booking that failed.
+ * Email the business about a lead or a booking that failed.
+ *
+ * Only the demos can send today. The form below always delivers to Robert, so a
+ * client's callers must not go through it, and no email sender has been chosen
+ * for clients. Until one is, a client alert reports "not delivered" and stays
+ * open in the ledger.
  *
  * Uses the same Formspree form as the public contact page, so it arrives where
  * contact messages already arrive and needs no new key. It deliberately does not
@@ -29,6 +34,9 @@ const LABELS = {
   preferred_areas: "Areas",
   notes: "Notes",
   note: "Notes",
+  phone: "Phone",
+  service: "Service",
+  service_area: "Area",
   event_id: "Calendar event ID",
 };
 
@@ -59,6 +67,10 @@ function emailBody(subject, fields) {
   if (subject.startsWith("Booking NOT confirmed")) {
     body["What to do"] = "Check your calendar, then email them to agree a time.";
   }
+  if (subject.startsWith("Booking IS on the calendar")) {
+    body["What to do"] =
+      "Tell the caller they are booked. During the call it could not be confirmed.";
+  }
   for (const [key, value] of Object.entries(fields)) {
     if (!LABELS[key] || !value || value === "Not provided") continue;
     body[LABELS[key]] =
@@ -70,7 +82,11 @@ function emailBody(subject, fields) {
 }
 
 /** @returns {Promise<boolean>} true only if the message was accepted for delivery. */
-async function notifyOwner(subject, fields) {
+async function notifyOwner(subject, fields, business) {
+  if (business && !business.isDemo) {
+    console.error(`[Notify] No email sender for ${business.id}; alert not sent`);
+    return false;
+  }
   if (!(await allow("notify", MAX_PER_DAY))) {
     console.warn(`[Notify] Daily limit reached, not sent: ${subject}`);
     return false;
@@ -95,4 +111,7 @@ async function notifyOwner(subject, fields) {
   }
 }
 
-module.exports = { notifyOwner, emailBody };
+/** True once notifyOwner can reach a client. scripts/business.js checks it. */
+const CLIENT_ALERTS_READY = false;
+
+module.exports = { notifyOwner, emailBody, CLIENT_ALERTS_READY };

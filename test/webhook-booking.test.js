@@ -3,6 +3,9 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 
 delete process.env.VAPI_WEBHOOK_SECRET;
+delete process.env.DATABASE_URL;
+delete process.env.VAPI_API_PRIVATE_KEY;
+process.env.VAPI_ASSISTANT_ID_CUSHLABS = "clara";
 delete process.env.UPSTASH_REDIS_REST_URL;
 
 const stub = (name, exports) => {
@@ -33,7 +36,7 @@ stub("db.js", {
 });
 stub("calendar.js", {
   getAvailableSlots: async () => ({ timezone: "America/Chicago", days: [] }),
-  cancelEvent: async (id) => cancelled.push(id),
+  cancelEvent: async (_business, id) => cancelled.push(id),
   bookAppointment: async () => {
     if (calendarError) throw calendarError;
     booked++;
@@ -71,14 +74,15 @@ const post = async (message) =>
     })
   ).json();
 
-const toolCall = (name, args, id = "t1") => ({
+let n = 0;
+const toolCall = (name, args, id = `t${++n}`) => ({
   id,
   function: { name, arguments: args },
 });
 const book = async (callId, email) => {
   const body = await post({
     type: "tool-calls",
-    call: { id: callId },
+    call: { id: callId, assistantId: "clara" },
     toolCallList: [
       toolCall("book_appointment", {
         caller_name: "Ana",
@@ -120,7 +124,7 @@ describe("booking through the webhook", () => {
 
   it("replaces the earlier booking when the same call corrects the email", async () => {
     await book("k4", "ana4@example.com");
-    assert.match(await book("k4", "right@example.com"), /is booked/);
+    assert.match(await book("k4", "right@example.com"), /appointment is booked for/);
     assert.deepEqual(cancelled, ["ev1"]);
   });
 
@@ -133,7 +137,7 @@ describe("booking through the webhook", () => {
 
   it("cancels only what this call booked", async () => {
     const cancel = async (callId) =>
-      (await post({ type: "tool-calls", call: { id: callId }, toolCallList: [toolCall("cancel_booking", {})] })).results[0].result;
+      (await post({ type: "tool-calls", call: { id: callId, assistantId: "clara" }, toolCallList: [toolCall("cancel_booking", {})] })).results[0].result;
     assert.match(await cancel("k7"), /there is none/);
     await book("k7", "ana7@example.com");
     assert.match(await cancel("k8"), /there is none/);
@@ -144,7 +148,7 @@ describe("booking through the webhook", () => {
   it("answers every tool called in one turn", async () => {
     const body = await post({
       type: "tool-calls",
-      call: { id: "k5" },
+      call: { id: "k5", assistantId: "clara" },
       toolCallList: [
         toolCall("check_availability", {}, "a"),
         toolCall(

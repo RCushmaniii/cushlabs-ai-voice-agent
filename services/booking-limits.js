@@ -1,6 +1,9 @@
 /**
  * Limits on what one visitor to the public web demo can book.
  *
+ * Each client business has its own counters and its own maximums, so a busy demo
+ * or another client can never use up its bookings.
+ *
  * A booking arrives from Vapi, not from the visitor's browser, so there is no
  * visitor IP to limit. The limits are per call, per email address, and a daily
  * total across everyone, which is the one that cannot be walked around.
@@ -51,18 +54,32 @@ async function allow(name, max) {
   return (await add(name, 1)) <= max;
 }
 
+/** One spelling per person: "+1 (404) 555-0100" and "404-555-0100" are the same. */
+function contactKey(contact) {
+  const text = String(contact).trim().toLowerCase();
+  return text.includes("@") ? text : text.replace(/\D/g, "").slice(-10);
+}
+
 /**
  * Take a booking slot from the limits before booking.
  * @returns {Promise<{ok: boolean, release: () => Promise<void>}>} release() gives
  *          the slot back when nothing was booked.
  */
-async function reserveBooking({ callId, email }) {
+async function reserveBooking({ business, callId, contact }) {
+  const own = business && !business.isDemo ? business : null;
+  const prefix = own ? `${own.id}:` : "";
+  const who = contactKey(contact);
   const limits = [
-    ["bookings:all", intFromEnv("BOOKINGS_PER_DAY", 10)],
-    [`bookings:email:${String(email).trim().toLowerCase()}`, PER_EMAIL_PER_DAY],
+    [
+      `${prefix}bookings:all`,
+      own ? own.limits.bookingsPerDay : intFromEnv("BOOKINGS_PER_DAY", 10),
+    ],
+    [
+      `${prefix}bookings:email:${who}`,
+      own ? own.limits.bookingsPerContactPerDay : PER_EMAIL_PER_DAY,
+    ],
   ];
-  if (callId && callId !== "unknown")
-    limits.push([`bookings:call:${callId}`, PER_CALL]);
+  if (callId) limits.push([`${prefix}bookings:call:${callId}`, PER_CALL]);
 
   const taken = [];
   const release = async () => {

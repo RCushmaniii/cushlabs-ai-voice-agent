@@ -79,33 +79,33 @@ describe("web assistants", () => {
 describe("booking limits", () => {
   it("allows one booking a call and two a day per email", async () => {
     assert.equal(
-      (await reserveBooking({ callId: "a", email: "x@y.com" })).ok,
+      (await reserveBooking({ callId: "a", contact: "x@y.com" })).ok,
       true,
     );
     assert.equal(
-      (await reserveBooking({ callId: "a", email: "z@y.com" })).ok,
+      (await reserveBooking({ callId: "a", contact: "z@y.com" })).ok,
       false,
     );
     assert.equal(
-      (await reserveBooking({ callId: "b", email: "X@Y.com " })).ok,
+      (await reserveBooking({ callId: "b", contact: "X@Y.com " })).ok,
       true,
     );
     assert.equal(
-      (await reserveBooking({ callId: "c", email: "x@y.com" })).ok,
+      (await reserveBooking({ callId: "c", contact: "x@y.com" })).ok,
       false,
     );
   });
 
   it("gives a released booking back, and caps the day for everyone", async () => {
-    const first = await reserveBooking({ callId: "d", email: "d@y.com" });
+    const first = await reserveBooking({ callId: "d", contact: "d@y.com" });
     await first.release();
     assert.equal(
-      (await reserveBooking({ callId: "d", email: "d@y.com" })).ok,
+      (await reserveBooking({ callId: "d", contact: "d@y.com" })).ok,
       true,
     );
     let allowed = 0;
     for (let i = 0; i < 20; i++) {
-      if ((await reserveBooking({ callId: `e${i}`, email: `e${i}@y.com` })).ok)
+      if ((await reserveBooking({ callId: `e${i}`, contact: `e${i}@y.com` })).ok)
         allowed++;
     }
     assert.equal(allowed, 7); // 10 a day, 3 already held

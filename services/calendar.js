@@ -1,21 +1,27 @@
 /**
  * Google Calendar service for appointment scheduling.
  * Uses OAuth2 refresh token flow (same credentials as cushlabs booking system).
+ *
+ * Every function takes the business whose calendar it works on, from
+ * services/businesses.js. There is no default: a call that forgets to say which
+ * business must fail, not book on somebody else's calendar.
  */
 
-const TIMEZONE = 'America/Mexico_City';
-const SESSION_DURATION_MIN = 30;
-const MIN_ADVANCE_MIN = 210; // 3.5 hours minimum advance booking
+const { hoursOn } = require('./businesses');
+
 const NOTICE_GRACE_MIN = 30;
 const SEARCH_DAYS = 21;
 const DAYS_OFFERED = 5;
-const BUSINESS_HOURS = { start: 9, end: 17 }; // 9 AM - 5 PM CST, weekdays only
 const COACH_EMAIL = process.env.COACH_EMAIL || 'rcushmaniii@gmail.com';
 
 // Without a limit a hung request waits for minutes, and bookings queue behind it.
 // A booking makes all three calls, so together they stay under the 20 seconds
 // Vapi waits for a tool result.
-const GOOGLE_TIMEOUT_MS = { token: 5000, freeBusy: 5000, insert: 8000 };
+const GOOGLE_TIMEOUT_MS = { token: 5000, freeBusy: 5000, insert: 8000, lookup: 3000, remove: 4000 };
+
+// Past this point an answer would reach Vapi too late to be spoken, so nothing
+// new is sent to the calendar. Waiting behind another booking counts.
+const LATEST_INSERT_MS = 9000;
 
 // Token cache
 let cachedToken = null;
@@ -68,14 +74,14 @@ class SlotError extends Error {
     }
 }
 
-/** The caller's zone if it is one we can compute with, otherwise the calendar's own. */
-function resolveTimezone(timezone) {
+/** The caller's zone if it is one we can compute with, otherwise the business's own. */
+function resolveTimezone(business, timezone) {
     try {
-        new Intl.DateTimeFormat('en-US', { timeZone: timezone || TIMEZONE });
-        return timezone || TIMEZONE;
+        new Intl.DateTimeFormat('en-US', { timeZone: timezone || business.timezone });
+        return timezone || business.timezone;
     } catch {
-        console.warn(`[Calendar] Unknown timezone "${timezone}", using ${TIMEZONE}`);
-        return TIMEZONE;
+        console.warn(`[Calendar] Unknown timezone "${timezone}", using ${business.timezone}`);
+        return business.timezone;
     }
 }
 
@@ -114,14 +120,17 @@ function instantAt(dateStr, minuteOfDay, timezone) {
     return instant;
 }
 
-function calendarId() {
-    if (!process.env.CALENDAR_ID) throw new Error('CALENDAR_ID is not set');
-    return process.env.CALENDAR_ID;
+function calendarOf(business) {
+    if (!business?.calendarId) throw new Error('No calendar is set for this business');
+    return business.calendarId;
 }
 
-/** Busy periods between two instants, across the work and personal calendars. */
-async function getBusy(accessToken, timeMin, timeMax) {
-    const ids = [...new Set([calendarId(), process.env.PERSONAL_CALENDAR_ID].filter(Boolean))];
+const eventUrl = (business, eventId) =>
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarOf(business))}/events/${encodeURIComponent(eventId)}`;
+
+/** Busy periods between two instants, across every calendar the business is held to. */
+async function getBusy(business, accessToken, timeMin, timeMax) {
+    const ids = [...new Set([calendarOf(business), ...(business.busyCalendarIds || [])])];
     const res = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', {
         method: 'POST',
         headers: {
@@ -131,7 +140,7 @@ async function getBusy(accessToken, timeMin, timeMax) {
         body: JSON.stringify({
             timeMin: timeMin.toISOString(),
             timeMax: timeMax.toISOString(),
-            timeZone: TIMEZONE,
+            timeZone: business.timezone,
             items: ids.map((id) => ({ id })),
         }),
         signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.freeBusy),
@@ -150,11 +159,11 @@ async function getBusy(accessToken, timeMin, timeMax) {
     });
 }
 
-const slotEnd = (start) => new Date(start.getTime() + SESSION_DURATION_MIN * 60000);
-const isFree = (start, busy) => !busy.some((b) => start < b.end && slotEnd(start) > b.start);
+const slotEnd = (business, start) => new Date(start.getTime() + business.appointment.minutes * 60000);
+const isFree = (business, start, busy) => !busy.some((b) => start < b.end && slotEnd(business, start) > b.start);
 
 /**
- * Get available 30-min appointment slots for the next 5 business days that have any.
+ * Get available appointment slots for the next 5 business days that have any.
  *
  * Hours are generated on the calendar's clock and labelled on the CALLER's clock.
  * `offset` is the caller's UTC offset on that day; a booking has to send it back,
@@ -165,26 +174,28 @@ const isFree = (start, busy) => !busy.some((b) => start < b.end && slotEnd(start
  *
  * @returns {Promise<{timezone: string, days: Array<{dayLabel: string, date: string, offset: string, times: string[]}>}>}
  */
-async function getAvailableSlots(timezone) {
-    const callerZone = resolveTimezone(timezone);
+async function getAvailableSlots(business, timezone) {
+    const callerZone = resolveTimezone(business, timezone);
+    const { minutes: length, noticeMinutes } = business.appointment;
     const accessToken = await getAccessToken();
     const now = new Date();
-    const earliest = new Date(now.getTime() + MIN_ADVANCE_MIN * 60000);
-    const busy = await getBusy(accessToken, now, new Date(now.getTime() + SEARCH_DAYS * 86400000));
+    const earliest = new Date(now.getTime() + noticeMinutes * 60000);
+    const busy = await getBusy(business, accessToken, now, new Date(now.getTime() + SEARCH_DAYS * 86400000));
 
-    const today = wallClock(now, TIMEZONE).date;
+    const today = wallClock(now, business.timezone).date;
     const days = new Map();
     let daysFound = 0;
 
     for (let i = 0; i < SEARCH_DAYS && daysFound < DAYS_OFFERED; i++) {
         const day = new Date(Date.parse(`${today}T00:00:00Z`) + i * 86400000);
-        if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+        const hours = hoursOn(business, day.getUTCDay());
+        if (!hours) continue;
         const dateStr = day.toISOString().slice(0, 10);
 
         let found = false;
-        for (let m = BUSINESS_HOURS.start * 60; m + SESSION_DURATION_MIN <= BUSINESS_HOURS.end * 60; m += SESSION_DURATION_MIN) {
-            const start = instantAt(dateStr, m, TIMEZONE);
-            if (start < earliest || !isFree(start, busy)) continue;
+        for (let m = hours.open; m + length <= hours.close; m += length) {
+            const start = instantAt(dateStr, m, business.timezone);
+            if (start < earliest || !isFree(business, start, busy)) continue;
             found = true;
 
             // Grouped by the caller's own date, which can differ from the calendar's.
@@ -227,62 +238,54 @@ function parseDateTime(dateTime) {
 }
 
 /** Refuse a time this service would not have offered, whatever the model asks for. */
-function assertBookable(start, now = new Date()) {
-    const { weekday, minuteOfDay } = wallClock(start, TIMEZONE);
+function assertBookable(business, start, now = new Date()) {
+    const { weekday, minuteOfDay } = wallClock(start, business.timezone);
+    const { minutes: length, noticeMinutes } = business.appointment;
     // The caller spends a few minutes choosing, so a slot that was just inside the
     // notice period when it was offered is still accepted.
-    const earliest = now.getTime() + (MIN_ADVANCE_MIN - NOTICE_GRACE_MIN) * 60000;
-    const inHours = minuteOfDay >= BUSINESS_HOURS.start * 60 &&
-        minuteOfDay + SESSION_DURATION_MIN <= BUSINESS_HOURS.end * 60;
+    const earliest = now.getTime() + Math.max(0, noticeMinutes - NOTICE_GRACE_MIN) * 60000;
+    const hours = hoursOn(business, weekday);
 
     if (start.getTime() < earliest) throw new SlotError('unavailable', 'too soon');
-    if (weekday === 0 || weekday === 6 || !inHours) throw new SlotError('unavailable', 'outside bookable hours');
-    if (start.getTime() % (SESSION_DURATION_MIN * 60000) !== 0) throw new SlotError('unavailable', 'not a bookable start time');
+    if (!hours || minuteOfDay < hours.open || minuteOfDay + length > hours.close) {
+        throw new SlotError('unavailable', 'outside bookable hours');
+    }
+    if (start.getTime() % 60000 !== 0 || (minuteOfDay - hours.open) % length !== 0) {
+        throw new SlotError('unavailable', 'not a bookable start time');
+    }
 }
 
-// Bookings run one at a time, so two callers choosing the same slot in the same
+// Bookings on one calendar run one at a time, so two callers choosing the same slot in the same
 // second cannot both pass the free check. This covers one process, which is how the
 // service is deployed; running a second instance would need a shared lock.
-let bookingQueue = Promise.resolve();
+const bookingQueues = new Map();
 
 /**
- * Book a 30-minute session on Google Calendar.
- * Creates event with attendees (sends email invites) and Google Meet link.
+ * Book an appointment on the business's Google Calendar.
+ * `event_id` is chosen by whoever calls this, so an event whose confirmation was
+ * lost can be looked up afterwards with findEvent().
  *
  * Resolves only when Google has created the event. Every other outcome throws, so
  * no caller is told they are booked when they are not.
  */
-function bookAppointment(details) {
-    const booking = bookingQueue.then(() => createBooking(details));
-    bookingQueue = booking.catch(() => {});
+function bookAppointment(business, details) {
+    const startedAt = details.started_at ?? Date.now();
+    const queue = bookingQueues.get(business.id) || Promise.resolve();
+    const booking = queue.then(() => createBooking(business, details, startedAt));
+    bookingQueues.set(business.id, booking.catch(() => {}));
     return booking;
 }
 
-async function createBooking({ caller_name, caller_email, date_time, notes, demo, replaces }) {
-    const { start, friendlyTime } = parseDateTime(date_time);
-    assertBookable(start);
-
-    const accessToken = await getAccessToken();
-    const end = slotEnd(start);
-    // `replaces` is the start of this caller's own booking: keeping that time while
-    // correcting a detail must not fail because their old event occupies it.
-    if (replaces !== start.getTime() && !isFree(start, await getBusy(accessToken, start, end))) {
-        throw new SlotError('unavailable', 'already taken');
-    }
-
+/** The event as the demos have always written it. */
+function demoEvent({ caller_name, caller_email, notes, demo }) {
     // Every persona books onto one calendar, so the title has to say which
     // demo took the call. The meeting is a CushLabs AI strategy consultation
     // in all cases — the caller reached a demonstration business, and that
-    // is what the tag records. No label (Clara, or an assistant ID we
-    // cannot resolve) reproduces exactly the title this service produced
-    // before.
+    // is what the tag records. No label (Clara) means no tag.
     const demoTag = demo ? ` (${demo})` : '';
-
-    const eventBody = {
+    return {
         summary: `AI Strategy Consultation — CushLabs${demoTag}: ${caller_name}`,
         description: `AI Strategy Consultation — CushLabs.ai${demo ? `\nDemo: ${demo}` : ''}\nName: ${caller_name}\nEmail: ${caller_email}${notes ? `\nNotes: ${notes}` : ''}`,
-        start: { dateTime: start.toISOString(), timeZone: TIMEZONE },
-        end: { dateTime: end.toISOString(), timeZone: TIMEZONE },
         attendees: [
             { email: caller_email },
             { email: COACH_EMAIL },
@@ -293,6 +296,44 @@ async function createBooking({ caller_name, caller_email, date_time, notes, demo
                 conferenceSolutionKey: { type: 'hangoutsMeet' },
             },
         },
+    };
+}
+
+/** A client's event: a visit, with no video link and no CushLabs name on it. */
+function clientEvent(business, { caller_name, caller_email, caller_phone, service, service_area, notes }) {
+    const lines = [
+        ['Name', caller_name], ['Phone', caller_phone], ['Email', caller_email],
+        ['Service', service], ['Area', service_area], ['Notes', notes],
+    ];
+    return {
+        summary: `${business.appointment.title}: ${caller_name}`,
+        description: [business.name, ...lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)].join('\n'),
+        attendees: caller_email ? [{ email: caller_email }] : [],
+    };
+}
+
+async function createBooking(business, details, startedAt) {
+    const { date_time, replaces, event_id } = details;
+    const { start, friendlyTime } = parseDateTime(date_time);
+    assertBookable(business, start);
+
+    const accessToken = await getAccessToken();
+    const end = slotEnd(business, start);
+    // `replaces` is the start of this caller's own booking: keeping that time while
+    // correcting a detail must not fail because their old event occupies it.
+    if (replaces !== start.getTime() && !isFree(business, start, await getBusy(business, accessToken, start, end))) {
+        throw new SlotError('unavailable', 'already taken');
+    }
+
+    if (Date.now() - startedAt > LATEST_INSERT_MS) {
+        throw new Error('the calendar was too slow, so nothing was sent to it');
+    }
+
+    const eventBody = {
+        ...(event_id ? { id: event_id } : {}),
+        ...(business.isDemo ? demoEvent(details) : clientEvent(business, details)),
+        start: { dateTime: start.toISOString(), timeZone: business.timezone },
+        end: { dateTime: end.toISOString(), timeZone: business.timezone },
         reminders: {
             useDefault: false,
             overrides: [
@@ -306,7 +347,7 @@ async function createBooking({ caller_name, caller_email, date_time, notes, demo
     let event;
     try {
         res = await fetch(
-            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId())}/events?conferenceDataVersion=1&sendUpdates=all`,
+            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarOf(business))}/events?conferenceDataVersion=1&sendUpdates=all`,
             {
                 method: 'POST',
                 headers: {
@@ -322,7 +363,13 @@ async function createBooking({ caller_name, caller_email, date_time, notes, demo
         throw new SlotError('unconfirmed', `no answer to the event insert: ${err.message}`);
     }
 
-    if (!res.ok) {
+    if (res.status === 409 && event_id) {
+        // Our own ID is already on the calendar: this is the same booking, sent twice.
+        event = await findEvent(business, event_id);
+    } else if (res.status >= 500) {
+        // Google may have saved the event before it failed.
+        throw new SlotError('unconfirmed', `Calendar API ${res.status}: ${await res.text()}`);
+    } else if (!res.ok) {
         throw new Error(`Calendar API ${res.status}: ${await res.text()}`);
     }
     if (!event?.id) {
@@ -339,23 +386,46 @@ async function createBooking({ caller_name, caller_email, date_time, notes, demo
         friendlyTime,
         meetLink,
         eventId: event.id,
-        attendees: [caller_email, COACH_EMAIL],
     };
 }
 
 /** Remove an event and send its guests the cancellation. */
-async function cancelEvent(eventId) {
-    const res = await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId())}/events/${encodeURIComponent(eventId)}?sendUpdates=all`,
-        {
-            method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${await getAccessToken()}` },
-            signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.insert),
-        }
-    );
-    // 410 means it was already gone, which is what was asked for.
+async function cancelEvent(business, eventId) {
+    const res = await fetch(`${eventUrl(business, eventId)}?sendUpdates=all`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${await getAccessToken()}` },
+        signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.remove),
+    });
+    // 410 means it was already gone, which is what was asked for. 404 is not
+    // success: Google also answers 404 when it has lost access to the calendar.
     if (!res.ok && res.status !== 410) throw new Error(`Calendar API ${res.status} on delete`);
 }
+
+/**
+ * Whether an event is on the calendar. Null means it is definitely not; a
+ * calendar that cannot be read throws instead.
+ */
+async function findEvent(business, eventId) {
+    const accessToken = await getAccessToken();
+    const res = await fetch(eventUrl(business, eventId), {
+        method: 'GET',
+        headers: { 'Authorization': `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.lookup),
+    });
+    if (res.ok) {
+        const event = await res.json();
+        return event?.id && event.status !== 'cancelled' ? event : null;
+    }
+    if (res.status === 410) return null;
+    if (res.status !== 404) throw new Error(`Calendar API ${res.status} on lookup`);
+    // A 404 is "no such event" only if the calendar itself still answers.
+    const now = new Date();
+    await getBusy(business, accessToken, now, new Date(now.getTime() + 3600000));
+    return null;
+}
+
+/** A date_time as it is said aloud, on the clock it was chosen on. */
+const spokenTime = (dateTime) => parseDateTime(dateTime).friendlyTime;
 
 function pad(n) {
     return String(n).padStart(2, '0');
@@ -364,4 +434,4 @@ function pad(n) {
 // getAccessToken is exported for services/outbound/owner-calendar.js, which books
 // the outbound owner call through its own code path and shares only the access
 // cache with this file.
-module.exports = { getAvailableSlots, bookAppointment, cancelEvent, getAccessToken, SlotError, GOOGLE_TIMEOUT_MS };
+module.exports = { getAvailableSlots, bookAppointment, cancelEvent, findEvent, spokenTime, getAccessToken, SlotError, GOOGLE_TIMEOUT_MS };

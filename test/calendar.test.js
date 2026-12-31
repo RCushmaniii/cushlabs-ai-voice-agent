@@ -4,6 +4,7 @@
  */
 const { describe, it, beforeEach, afterEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
+const { DEMO } = require("../services/businesses");
 
 // Friday 2027-01-01, 08:00 in Guadalajara.
 const NOW = new Date("2027-01-01T14:00:00Z");
@@ -26,7 +27,12 @@ beforeEach(() => {
 
   const file = require.resolve("../services/calendar");
   delete require.cache[file]; // drop the cached access token between tests
-  calendar = require(file);
+  // Every case below is the demo's behaviour, so all of them run as the demo.
+  const real = require(file);
+  calendar = {
+    getAvailableSlots: (zone) => real.getAvailableSlots(DEMO, zone),
+    bookAppointment: (details) => real.bookAppointment(DEMO, details),
+  };
 
   google = { events: [], freeBusyStatus: 200, insertStatus: 200, unreadable: false, insertReply: null, hang: null };
   global.fetch = async (url, { body, signal }) => {
