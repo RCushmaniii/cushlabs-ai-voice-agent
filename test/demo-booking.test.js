@@ -214,12 +214,14 @@ describe("who receives an alert", () => {
 
 describe("the email box", () => {
   const { readFileSync } = require("node:fs");
-  const page = (name) => readFileSync(require.resolve(`../public/${name}.html`), "utf8");
+  const page = (file) => readFileSync(require.resolve(`../public/${file}`), "utf8");
 
   it("is on every page with a web call, and only those assistants mention it", () => {
-    for (const name of ["index", "medspa", "trades", "nyc-coaching", "roofing"]) {
-      assert.match(page(name), /attachEmailBox\(vapi\)/, name);
+    const callers = ["index.html", "medspa.html", "trades.html", "nyc-coaching.html", "js/roofing.js"];
+    for (const file of callers) {
+      assert.match(page(file), /attachEmailBox\(vapi\)/, file);
     }
+    assert.match(page("roofing.html"), /src="\/js\/roofing\.js"/);
     for (const [name, config] of Object.entries(WEB_ASSISTANTS)) {
       const told = prompt(buildModel(live(), config)).includes("TYPED EMAIL");
       assert.equal(told, name !== "VAPI_ASSISTANT_ID_REALESTATE", name);
