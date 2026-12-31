@@ -98,6 +98,36 @@ suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
 
+## Session: 2026-12-31 (Phase 1 and the roofing page released)
+
+**Outcome:** The client foundation and `/roofing` are live. No client is switched on.
+
+### Accomplished
+
+- #98 deployed as `355b855`, then #99 as `8b3db79`. Both healthy, `recover.js` printed `0 open.` after each.
+- One live call to Clara booked, moved and cancelled a visit. The calendar showed 1, 1, then 0 events, so
+  Google accepts our event IDs. A lead from the same call was saved in Neon and its email arrived.
+- One short call on each of `/medspa`, `/nyc-coaching`, `/trades` and `/roofing` connected and ended cleanly.
+- The sample call's homeowner was re-recorded with Cartesia's "Daniel". Mike's side was not altered.
+- Vapi cost for the day: $0.56, the voice recording included.
+
+### Decisions Made
+
+- Voice price for now: $349 a month (Robert). The voice pages now follow the official Ultra terms.
+- Robert wants alerts sent the way ny-eng sends them. It moved from Formspree to Resend on 2026-12-30:
+  save first, email second, report a refused email to Sentry.
+
+### Immediate Next Steps
+
+- [ ] Move `services/notify.js` to Resend. cushlabs.ai has Resend's DNS records; the container has no
+      Resend key. This replaces the Formspree decision of 2026-12-30.
+- [ ] Put Robert's photo on `/roofing` in place of the drawing.
+
+### Notes
+
+- Only info@cushlabs.ai and robert@cushlabs.ai receive mail. The test booking used a "+" address and bounced.
+- Not checked: Safari and iPhone, and a call through a phone number.
+
 ## Session: 2026-12-30, night (voice library upgrade live, client foundation built on a branch)
 
 **Outcome:** The web demos run on a supported voice library. The code that lets separate businesses use
