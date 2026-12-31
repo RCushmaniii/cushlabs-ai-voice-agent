@@ -17,21 +17,25 @@ for it. Verified against this codebase and the live box on arrival.
 
 ---
 
-- [ ] **Six of the nine demo assistants cannot book anything.** Read from Vapi 2026-12-30: James,
-      Sophia and Mike, in English and Spanish, have no tools attached at all. Only David (real
-      estate, `check_tour_availability` and `book_tour`) and the outbound Clara
-      (`book_owner_call`) can reach the calendar; the two Clara lead qualifiers save leads only. The booking fix in PR #81 therefore protects
-      those two and nothing else; whatever the other six say about an appointment is the model
-      talking. Their prompts have not been read. _Blocks:_ calling the scheduling demos a booking
-      product, and any paying customer whose calls should end in a calendar event.
-      _Closes when:_ each assistant either has the booking tools and books a real event on a test
-      call, or its prompt is confirmed to never state that a visit is booked.
+- [ ] **No test call has shown the web demos booking a real event.** A parallel session merged
+      #89 on 2026-12-30 and deployed `0ed3b52` (box container created 2026-12-31 00:20 UTC, healthy).
+      It moved tools, booking rules and founder facts into `services/web-assistants.js`, written to
+      Vapi by `scripts/sync-assistants.js`. Read from Vapi afterwards: all ten assistants now carry
+      a `tools` field, where James, Sophia and Mike had none that morning. Tool names were not read
+      and no call was placed. _Blocks:_ calling the scheduling demos a booking product.
+      _Closes when:_ one English and one Spanish call per persona books, and each event is on the
+      calendar at the hour the caller was told. David's tour booking is part of this: the tool text
+      in the repo now asks for the UTC offset (`services/web-assistants.js:121`), untested on a call.
 
-- [ ] **`book_tour` does not ask for a UTC offset.** David's tool describes `date_time` as
-      "Selected date and time in ISO 8601 format". PR #81 refuses a time without an offset and asks
-      the agent to resend, so the failure is a retry, not a wrong booking. Not yet tried on a call.
-      _Closes when:_ the tool description asks for the offset and one English call to David books
-      a tour that lands on the calendar at the hour the caller was told.
+- [ ] **Booking works for one business only: CushLabs.** `services/calendar.js` hard-codes one
+      Google calendar, one time zone, 9 to 5 hours, a 30-minute visit and one event title, for every
+      assistant. `routes/webhook.js` uses the assistant ID as a label only, so a call from an
+      assistant it cannot identify still books onto Robert's calendar. Harmless for demos.
+      _Blocks:_ the first paying client. _Plan, agreed 2026-12-30, not started:_ 1. A settings record per client: assistant, calendar, time zone, hours, visit length, event title. 2. Google first, by the client sharing their calendar with one CushLabs booking account
+      ("make changes to events"). No sign-in flow, no per-client keys. 3. Refuse to book when the call's client cannot be identified. Ships with step 1. 4. Microsoft or booking-software adapters only when a client needs one. Microsoft sends an
+      unverified publisher's calendar request to the client's IT admin, so it is not one click.
+      _Closes when:_ a second business's assistant books onto that business's calendar on a test
+      call, and a call from an unknown assistant is refused.
 
 ---
 
@@ -85,6 +89,44 @@ genuine run, never to merge past it. Re-run on the same HEAD went green in 21s; 
 suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
+
+## Session: 2026-12-30 (Vapi key replaced, example template completed, calendar plan for paying clients)
+
+**Outcome:** the server can talk to Vapi again and the plan for client calendars is written down.
+The next session starts the digital receptionist product from the two Open Items above.
+
+### Accomplished
+
+- **New Vapi private key installed** from the clipboard into the local env file and the box env
+  file, both names. Checked from inside the recreated container: three Vapi endpoints return 200.
+- **The example env template lists every name the code reads (#86).** Robert edited the file; an
+  agent permission rule denies edits to it.
+- **All ten Vapi assistants read (#85).** Found six with no tools. A parallel session fixed that in #89.
+
+### Decisions Made
+
+- **Two calendar adapters at most, built on demand.** Per-client settings and Google by calendar
+  sharing come first. Buying a unified calendar API (Nylas class) waits for a client on something
+  other than Google or Microsoft. Vapi's built-in calendar tools are ruled out: they bypass the
+  server's booking checks. Vendor prices were read from third-party pages and not confirmed.
+- **Build starts when a first client is named,** or earlier for a demo on a prospect's own calendar.
+
+### Immediate Next Steps
+
+- [ ] Test calls on the live demos (first Open Item). On top by revenue proximity: a prospect who
+      hears a booking that did not happen is a lost sale.
+- [ ] Robert names the first client and what they book in: Google Calendar, Outlook or a booking
+      app. Then build steps 1 to 3 of the calendar plan as one PR.
+
+### Technical Debt
+
+- #87, #88 and #89 were merged by a parallel session with no entry in this log.
+
+### Open Questions / Blockers
+
+- Whether Google Workspace admins limit outside calendar sharing to free/busy only. Not checked.
+
+---
 
 ## Session: 2026-12-29 (debt sweep: both advisories closed, five Dependabot PRs cleared, deployed)
 
