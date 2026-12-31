@@ -54,7 +54,7 @@ app.use((req, res, next) => {
       // Per Daily's CSP guide: *.daily.co = signaling/assets, *.pluot.blue = media/TURN relays,
       // broad wss: = TURN-over-WebSocket relays on dynamic hosts (else calls time out at join).
       // *.sentry.io = Vapi/Daily telemetry; cdn.jsdelivr.net = SDK sourcemap fetches.
-      "connect-src 'self' https://*.vapi.ai https://*.daily.co https://*.pluot.blue https://*.sentry.io https://cdn.jsdelivr.net https://formspree.io https://vitals.cushlabs.ai wss:",
+      "connect-src 'self' https://*.vapi.ai https://*.daily.co https://*.pluot.blue https://*.sentry.io https://cdn.jsdelivr.net https://vitals.cushlabs.ai wss:",
       "media-src 'self' blob: https://*.daily.co https://*.pluot.blue",
       "worker-src 'self' blob:", // Daily spawns audio-processing workers from blob URLs
       "frame-src 'none'",
@@ -217,41 +217,7 @@ const contactLimiter = perIpLimiter({
 });
 
 // Contact form endpoint
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-app.post("/api/contact", contactLimiter, async (req, res) => {
-  const { name, email, phone, message } = req.body;
-  if (!name || !email || !message) {
-    return res
-      .status(400)
-      .json({ error: "Name, email, and message are required." });
-  }
-  if (!EMAIL_RE.test(email)) {
-    return res.status(400).json({ error: "Invalid email address." });
-  }
-  // Truncate inputs to reasonable lengths
-  const safeName = String(name).slice(0, 200);
-  const safeEmail = String(email).slice(0, 254);
-  const safePhone = phone ? String(phone).slice(0, 30) : null;
-  const safeMessage = String(message).slice(0, 5000);
-
-  try {
-    if (process.env.DATABASE_URL) {
-      const { neon } = require("@neondatabase/serverless");
-      const sql = neon(process.env.DATABASE_URL);
-      await sql`
-                INSERT INTO contact_messages (name, email, phone, message)
-                VALUES (${safeName}, ${safeEmail}, ${safePhone}, ${safeMessage})
-            `;
-    }
-    console.log(
-      `[Contact] Message from ${safeName} <${safeEmail}>: ${safeMessage.substring(0, 100)}`,
-    );
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("[Contact] Failed to save message:", err.message);
-    res.json({ ok: true }); // Still return success — message is logged
-  }
-});
+app.use("/api/contact", contactLimiter, require("./routes/contact"));
 
 // --- Outbound Call Endpoint (Real Estate) ---
 // This endpoint SPENDS MONEY: it places a Twilio PSTN call through Vapi, which

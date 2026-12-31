@@ -67,6 +67,14 @@ async function initDb() {
     console.log('[DB] Neon tables initialized');
 }
 
+/** Keep a message from the contact page. */
+async function saveContactMessage({ name, email, phone, message }) {
+    await getDb()`
+        INSERT INTO contact_messages (name, email, phone, message)
+        VALUES (${name}, ${email}, ${phone || null}, ${message})
+    `;
+}
+
 /**
  * Save a lead to the database.
  */
@@ -113,4 +121,4 @@ async function updateLeadWithCallData(callId, { transcript, summary, ended_reaso
     console.log('[DB] Lead updated with call data for:', callId);
 }
 
-module.exports = { initDb, saveLead, saveBooking, updateLeadWithCallData };
+module.exports = { initDb, saveLead, saveBooking, saveContactMessage, updateLeadWithCallData };

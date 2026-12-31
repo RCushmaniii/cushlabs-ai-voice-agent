@@ -1,25 +1,19 @@
 /**
  * Email the business about a lead or a booking that failed.
  *
- * Each client has their own Formspree form (`alertForm` in their settings), and
- * Formspree decides which address it goes to. A client's callers never go through
- * the demo form, which delivers to Robert.
- *
- * "Accepted" is all Formspree reports. It holds back messages it takes for spam,
- * and stops emailing past the plan's monthly limit, without telling us. The
- * request stays in the ledger either way.
- *
- * The demos use the same Formspree form as the public contact page, so it arrives where
- * contact messages already arrive and needs no new key. It deliberately does not
- * depend on Google Calendar: a calendar outage is when this matters most.
+ * A client's alerts go to the addresses in their settings (`alertEmails`), and
+ * the demos' go to Robert. The request is in the ledger either way, and recovery
+ * tries again when an alert was refused. It deliberately does not depend on
+ * Google Calendar: a calendar outage is when this matters most.
  */
 
 const { allow } = require("./booking-limits");
 
-const { DEMO_FORM } = require("./businesses");
+const { sendEmail, isEmail } = require("./email");
+const { ALERT_EMAIL } = require("./businesses");
 
 const MAX_PER_DAY = 20; // a public demo must not be able to flood the inbox
-const CLIENT_MAX_PER_DAY = 100;
+const CLIENT_MAX_PER_DAY = 40; // the Resend account allows 100 a day in all
 
 // How each field is labelled in the email. Anything not listed here is internal.
 const LABELS = {
@@ -81,16 +75,14 @@ function emailBody(subject, fields) {
     body[LABELS[key]] =
       key === "requested_time" ? readableTime(value, fields.time_zone) : value;
   }
-  const reply = fields.email || fields.contact_info;
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reply || "")) body._replyto = reply;
   return body;
 }
 
 /** @returns {Promise<boolean>} true only if the message was accepted for delivery. */
 async function notifyOwner(subject, fields, business) {
   const client = business && !business.isDemo ? business : null;
-  // The subject holds the caller's name, so a client's is never logged.
-  const label = client ? `an alert for ${client.id}` : `"${subject}"`;
+  // The subject holds the caller's name, so it is never logged.
+  const label = `alert for ${client ? client.id : "the demos"}`;
   const inLimit = client
     ? await allow(`${client.id}:notify`, CLIENT_MAX_PER_DAY)
     : await allow("notify", MAX_PER_DAY);
@@ -98,24 +90,14 @@ async function notifyOwner(subject, fields, business) {
     console.warn(`[Notify] Daily limit reached, not sent: ${label}`);
     return false;
   }
-  try {
-    const res = await fetch(`https://formspree.io/f/${client ? client.alertForm : DEMO_FORM}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Origin: "https://voice.cushlabs.ai",
-        Referer: "https://voice.cushlabs.ai/contact",
-      },
-      body: JSON.stringify({ _subject: `[${client ? client.name : "Voice demo"}] ${subject}`, ...emailBody(subject, fields) }),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) throw new Error(`Formspree ${res.status}`);
-    return true;
-  } catch (err) {
-    console.error(`[Notify] Could not send ${label}: ${err.message}`);
-    return false;
-  }
+  return sendEmail({
+    kind: label,
+    to: client ? client.alertEmails : ALERT_EMAIL,
+    replyTo: [fields.email, fields.contact_info].find(isEmail),
+    subject: `[${client ? client.name : "Voice demo"}] ${subject}`,
+    heading: subject,
+    rows: Object.entries(emailBody(subject, fields)),
+  });
 }
 
 module.exports = { notifyOwner, emailBody };

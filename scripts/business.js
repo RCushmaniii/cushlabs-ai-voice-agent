@@ -34,7 +34,7 @@ const EXAMPLE = {
   busyCalendarIds: [],
   assistantIds: ["REPLACE Vapi assistant ID"],
   phoneNumberIds: ["REPLACE Vapi phone number ID"],
-  alertForm: "REPLACE Formspree form ID, the part after /f/",
+  alertEmails: ["REPLACE client email address"],
   followUp: {
     name: "the office",
     fallback: "Ask them to call REPLACE a number that does not forward here.",
