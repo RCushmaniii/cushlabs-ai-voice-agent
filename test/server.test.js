@@ -70,6 +70,14 @@ require.cache[require.resolve(path.join(servicesDir, "calendar.js"))] = {
   },
 };
 
+// No test sends real email.
+require.cache[require.resolve(path.join(servicesDir, "notify.js"))] = {
+  id: require.resolve(path.join(servicesDir, "notify.js")),
+  filename: require.resolve(path.join(servicesDir, "notify.js")),
+  loaded: true,
+  exports: { notifyOwner: async () => true },
+};
+
 // Now require the webhook router (it will get mocked redis/db/calendar)
 const express = require("express");
 const cors = require("cors");

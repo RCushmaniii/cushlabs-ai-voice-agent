@@ -116,7 +116,7 @@ Browser → POST /api/outbound-call
 │   ├── contact.html             # Contact page with iframes — bilingual
 │   └── consultation.html        # Consultation booking page
 ├── scripts/
-│   ├── update-all-assistants.js # Batch-update Vapi assistant configs
+│   ├── sync-assistants.js       # Write services/web-assistants.js to Vapi
 │   ├── create-trades-assistant.js # Create Mike trades assistant
 │   ├── create-realestate-assistant.js # Create David real estate assistant
 │   ├── list-cartesia-voices.js  # Voice discovery utility

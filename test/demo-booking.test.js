@@ -1,0 +1,113 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+
+delete process.env.UPSTASH_REDIS_REST_URL;
+const { reserveBooking } = require("../services/booking-limits");
+const {
+  WEB_ASSISTANTS,
+  buildModel,
+  MARKER,
+} = require("../services/web-assistants");
+
+const live = () => ({
+  provider: "anthropic",
+  model: "m",
+  messages: [{ role: "system", content: "You are a persona." }],
+  tools: [{ type: "endCall" }],
+});
+const prompt = (model) => model.messages[0].content;
+const toolNames = (model) => model.tools.map((t) => t.function?.name || t.type);
+
+describe("web assistants", () => {
+  it("gives every assistant a way to check and book", () => {
+    for (const [name, config] of Object.entries(WEB_ASSISTANTS)) {
+      const model = buildModel(live(), config);
+      for (const tool of Object.values(config.names)) {
+        assert.ok(toolNames(model).includes(tool), `${name} lacks ${tool}`);
+        assert.ok(
+          prompt(model).includes(tool),
+          `${name} is not told about ${tool}`,
+        );
+      }
+      assert.ok(
+        toolNames(model).includes("endCall"),
+        "unmanaged tools are kept",
+      );
+    }
+  });
+
+  it("tells every assistant who Robert is, without a year count", () => {
+    for (const [name, config] of Object.entries(WEB_ASSISTANTS)) {
+      const p = prompt(buildModel(live(), config));
+      assert.match(
+        p,
+        /Robert Cushman (founded|lo fundó)|Robert Cushman founded it/,
+        name,
+      );
+      assert.match(
+        p,
+        config.lang === "es" ? /una sola persona/ : /one-person business/,
+        name,
+      );
+      assert.doesNotMatch(p, /\d+\+?\s*(years|años)/i, name);
+      assert.doesNotMatch(
+        p,
+        /our (engineering )?team|nuestro equipo de ingeniería/i,
+        name,
+      );
+    }
+  });
+
+  it("writes Spanish with usted and no Iberian words", () => {
+    const p = prompt(
+      buildModel(live(), WEB_ASSISTANTS.VAPI_ASSISTANT_ID_CUSHLABS_ES),
+    );
+    assert.doesNotMatch(
+      p,
+      /\b(vosotros|vuestr\w*|habéis|ordenador|vale|coger)\b/i,
+    );
+  });
+
+  it("changes nothing when run twice", () => {
+    const config = WEB_ASSISTANTS.VAPI_ASSISTANT_ID_MEDSPA;
+    const once = buildModel(live(), config);
+    assert.deepEqual(buildModel(once, config), once);
+    assert.equal(prompt(once).split(MARKER).length, 2);
+  });
+});
+
+describe("booking limits", () => {
+  it("allows one booking a call and two a day per email", async () => {
+    assert.equal(
+      (await reserveBooking({ callId: "a", email: "x@y.com" })).ok,
+      true,
+    );
+    assert.equal(
+      (await reserveBooking({ callId: "a", email: "z@y.com" })).ok,
+      false,
+    );
+    assert.equal(
+      (await reserveBooking({ callId: "b", email: "X@Y.com " })).ok,
+      true,
+    );
+    assert.equal(
+      (await reserveBooking({ callId: "c", email: "x@y.com" })).ok,
+      false,
+    );
+  });
+
+  it("gives a released booking back, and caps the day for everyone", async () => {
+    const first = await reserveBooking({ callId: "d", email: "d@y.com" });
+    await first.release();
+    assert.equal(
+      (await reserveBooking({ callId: "d", email: "d@y.com" })).ok,
+      true,
+    );
+    let allowed = 0;
+    for (let i = 0; i < 20; i++) {
+      if ((await reserveBooking({ callId: `e${i}`, email: `e${i}@y.com` })).ok)
+        allowed++;
+    }
+    assert.equal(allowed, 7); // 10 a day, 3 already held
+  });
+});

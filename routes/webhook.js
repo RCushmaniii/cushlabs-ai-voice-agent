@@ -5,6 +5,8 @@ const { getAvailableSlots, bookAppointment } = require('../services/calendar');
 const { demoLabelForAssistantId } = require('../services/assistants');
 const { saveLead, saveBooking, updateLeadWithCallData } = require('../services/db');
 const { createOutboundTools } = require('../services/outbound/tools');
+const { notifyOwner } = require('../services/notify');
+const { reserveBooking } = require('../services/booking-limits');
 
 // Tools used only by the outbound setter. Built lazily so a missing calendar
 // or database setting cannot stop the webhook from loading for the demos.
@@ -140,8 +142,18 @@ async function handleToolCalls(message, res) {
         );
     }
 
-    console.warn(`[Vapi] tool-calls with ${calls.length} mixed tools is not handled: ${calls.map((c) => c.name).join(', ')}`);
-    return res.status(200).send('Event received');
+    const results = [];
+    for (const c of calls) {
+        const collect = {
+            status() { return this; },
+            json(body) { results.push(...(body.results || [])); },
+        };
+        await handleFunctionCall(
+            { ...message, functionCall: { id: c.id, name: c.name, parameters: c.args } },
+            collect,
+        );
+    }
+    return res.status(200).json({ results });
 }
 
 async function handleFunctionCall(message, res) {
@@ -151,7 +163,7 @@ async function handleFunctionCall(message, res) {
         return res.status(400).json({ error: 'Missing functionCall in message' });
     }
 
-    const callId = message.call?.id || 'unknown';
+    const callId = message.call?.id || message.chat?.id || 'unknown';
 
     if (getOutboundTools().isOutboundTool(functionCall.name)) {
         const ctx = callContext(message);
@@ -214,7 +226,7 @@ async function handleFunctionCall(message, res) {
  */
 function describeAvailability({ timezone, days }, purpose) {
     if (days.length === 0) {
-        return 'There are no open times in the next few weeks. Take their preferred day and time and their contact details, and say someone will follow up. Do not say anything is booked.';
+        return 'There are no open times in the next few weeks. Say so, take their name, email, preferred day, time and time zone, send them with save_lead or qualify_lead or qualify_buyer, and say Robert will follow up. Do not say anything is booked.';
     }
     const list = days.map((d) => `${d.dayLabel} [${d.date}, offset ${d.offset}]: ${d.times.join(', ')}`).join('. ');
     const { date, offset } = days[0];
@@ -224,7 +236,7 @@ function describeAvailability({ timezone, days }, purpose) {
 }
 
 /** What the model should do after a booking failed. It must never sound booked. */
-function describeBookingFailure(err) {
+function describeBookingFailure(err, notified) {
     if (err.code === 'needs-offset') {
         return "Not booked yet. Send date_time again with the date and offset shown in the availability list, for example 2027-01-05T10:00:00-05:00. If you have no list, check availability first. Don't mention this to the caller.";
     }
@@ -232,9 +244,31 @@ function describeBookingFailure(err) {
         return 'That time is not available, so nothing is booked. Check availability again and offer the caller another time.';
     }
     if (err.code === 'unconfirmed') {
-        return 'The calendar did not confirm the booking, so it may or may not exist. Do not say it is booked and do not try again. Tell the caller you could not confirm the time, take their contact details, and say someone will follow up to confirm.';
+        return `The calendar did not confirm the booking, so it may or may not exist. Do not say it is booked and do not try again. Tell the caller plainly you could not confirm it. ${followUp(notified)}`;
     }
-    return 'The calendar is not responding, so nothing is booked. Tell the caller you could not confirm the time, take their preferred day and time and their contact details, and say someone will follow up to confirm.';
+    return `The booking failed and nothing is booked. Tell the caller plainly that you could not book it. ${followUp(notified)}`;
+}
+
+/** What to promise after a failure, depending on whether the owner actually got it. */
+function followUp(notified) {
+    return notified
+        ? 'Their name, email and requested time have been sent to Robert, who will confirm by email.'
+        : 'Their details could NOT be sent. Ask them to email robert@cushlabs.ai.';
+}
+
+/** The zone's spoken name, only when it agrees with the offset being booked. */
+function zoneLabel(dateTime, timezone) {
+    const offset = /([+-]\d{2}:\d{2})$/.exec(String(dateTime))?.[1];
+    if (!offset) return '';
+    try {
+        const part = (style) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: style })
+            .formatToParts(new Date(dateTime)).find((p) => p.type === 'timeZoneName').value;
+        const zoneOffset = part('longOffset').replace('GMT', '') || '+00:00';
+        if (timezone && zoneOffset === offset) return ` ${part('long')}`;
+    } catch {
+        // An unknown zone falls through to the offset, which is always right.
+    }
+    return ` (UTC${offset})`;
 }
 
 // --- Check Availability ---
@@ -257,15 +291,46 @@ async function handleCheckAvailability(functionCall, res) {
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: "I am having trouble checking the calendar right now. Ask the caller for their preferred day and time, and let them know we will confirm by email."
+                result: "The calendar cannot be read, so you have no open times. Tell the caller plainly, take their name, email, preferred day, time and time zone, send them with save_lead or qualify_lead, and say Robert will confirm by email. Nothing is booked."
             }]
         });
     }
 }
 
+/**
+ * Book within the public demo's limits. Resolves to the booking, or to the
+ * instruction for the model when nothing was confirmed. The owner is emailed
+ * the caller's details for every failure the caller cannot fix by repicking.
+ */
+async function bookWithLimits(details, { callId, demo, timezone }) {
+    const report = () => notifyOwner(`Booking NOT confirmed: ${details.caller_name}`, {
+        name: details.caller_name,
+        email: details.caller_email,
+        requested_time: details.date_time,
+        time_zone: timezone || 'not given',
+        notes: details.notes || '',
+        assistant: demo || 'CushLabs',
+    });
+
+    const limit = await reserveBooking({ callId, email: details.caller_email });
+    if (!limit.ok) {
+        const notified = await report();
+        return { failure: `This demo's booking limit has been reached, so nothing is booked. Tell the caller plainly. ${followUp(notified)}` };
+    }
+    try {
+        return { booked: await bookAppointment({ ...details, demo }) };
+    } catch (err) {
+        console.error('[Calendar] Error booking:', err.message);
+        // An unconfirmed event may exist, so it keeps its place in the limits.
+        if (err.code !== 'unconfirmed') await limit.release();
+        const repickable = err.code === 'unavailable' || err.code === 'needs-offset';
+        return { failure: describeBookingFailure(err, repickable ? false : await report()) };
+    }
+}
+
 // --- Book Appointment ---
 async function handleBookAppointment(functionCall, callId, res, demo) {
-    const { caller_name, caller_email, date_time, notes } = functionCall.parameters || {};
+    const { caller_name, caller_email, date_time, timezone, notes } = functionCall.parameters || {};
 
     if (!caller_name || !caller_email || !date_time) {
         return res.status(200).json({
@@ -276,10 +341,15 @@ async function handleBookAppointment(functionCall, callId, res, demo) {
         });
     }
 
-    try {
-        const result = await bookAppointment({ caller_name, caller_email, date_time, notes, demo });
-        console.log('[Calendar] Appointment booked:', result);
+    const { booked: result, failure } = await bookWithLimits(
+        { caller_name, caller_email, date_time, notes },
+        { callId, demo, timezone },
+    );
+    if (failure) {
+        return res.status(200).json({ results: [{ toolCallId: functionCall.id, result: failure }] });
+    }
 
+    {
         // Store in Redis (session) and Neon (permanent)
         try {
             await storeLeadData(callId, { caller_name, caller_email, date_time, notes: notes || '', call_id: callId });
@@ -295,15 +365,7 @@ async function handleBookAppointment(functionCall, callId, res, demo) {
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: `The discovery session is booked for ${result.friendlyTime}. A calendar invite has been sent to ${caller_email}. Let the caller know they are all set and to check their email for the invite.`
-            }]
-        });
-    } catch (err) {
-        console.error('[Calendar] Error booking appointment:', err.message);
-        return res.status(200).json({
-            results: [{
-                toolCallId: functionCall.id,
-                result: describeBookingFailure(err)
+                result: `The appointment is booked for ${result.friendlyTime}${zoneLabel(date_time, timezone)}. A calendar invite has been sent to ${caller_email}. Tell the caller the date, time and time zone, and to check their email for the invite.`
             }]
         });
     }
@@ -311,12 +373,13 @@ async function handleBookAppointment(functionCall, callId, res, demo) {
 
 // --- Qualify Lead (CushLabs) ---
 async function handleQualifyLead(functionCall, callId, res) {
-    const { user_name, business_type, ai_interest } = functionCall.parameters || {};
+    const { user_name, contact_info, business_type, ai_interest } = functionCall.parameters || {};
 
     const leadData = {
         user_name: user_name || 'Not provided',
         business_type: business_type || 'Not provided',
         ai_interest: ai_interest || 'Not provided',
+        contact_info: contact_info || 'Not provided',
         qualified_at: new Date().toISOString(),
         call_id: callId,
     };
@@ -328,15 +391,18 @@ async function handleQualifyLead(functionCall, callId, res) {
         console.error('[Redis] Failed to store lead:', redisError.message);
     }
     try {
-        await saveLead({ call_id: callId, caller_name: user_name, business_type, interest: ai_interest, source: 'cushlabs' });
+        await saveLead({ call_id: callId, caller_name: user_name, contact_info, business_type, interest: ai_interest, source: 'cushlabs' });
     } catch (dbErr) {
         console.error('[DB] Failed to save lead:', dbErr.message);
     }
 
+    const sent = await notifyOwner(`New lead: ${leadData.user_name}`, leadData);
     return res.status(200).json({
         results: [{
             toolCallId: functionCall.id,
-            result: "Lead data saved successfully. Thank the user and let them know someone from CushLabs will follow up shortly."
+            result: sent
+                ? "Lead saved and sent to Robert. Thank the caller and say Robert will follow up."
+                : `The lead could not be sent. ${followUp(false)}`
         }]
     });
 }
@@ -365,10 +431,13 @@ async function handleSaveLead(functionCall, callId, res) {
         console.error('[DB] Failed to save lead:', dbErr.message);
     }
 
+    const sent = await notifyOwner(`Caller to follow up: ${leadData.caller_name}`, leadData);
     return res.status(200).json({
         results: [{
             toolCallId: functionCall.id,
-            result: "Lead information saved. Thank the caller and let them know someone will reach out soon to help them get started."
+            result: sent
+                ? "Lead saved and sent to Robert. Thank the caller and say Robert will follow up."
+                : `The lead could not be sent. ${followUp(false)}`
         }]
     });
 }
@@ -448,6 +517,8 @@ async function handleQualifyBuyer(functionCall, callId, res) {
         console.error('[DB] Failed to save buyer lead:', dbErr.message);
     }
 
+    if (contact_info) await notifyOwner(`Buyer lead: ${leadData.buyer_name}`, leadData);
+
     return res.status(200).json({
         results: [{
             toolCallId: functionCall.id,
@@ -476,7 +547,7 @@ async function handleCheckTourAvailability(functionCall, res) {
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: "I am having trouble checking the calendar right now. Ask for their preferred day and time, and let them know we will confirm by email."
+                result: "The calendar cannot be read, so you have no open times. Tell the caller plainly, take their name, email, preferred day, time and time zone, send them with qualify_buyer, and say an agent will confirm by email. Nothing is booked."
             }]
         });
     }
@@ -484,7 +555,7 @@ async function handleCheckTourAvailability(functionCall, res) {
 
 // --- Book Tour (Real Estate) ---
 async function handleBookTour(functionCall, callId, res, demo) {
-    const { buyer_name, buyer_email, date_time, property_address, notes } = functionCall.parameters || {};
+    const { buyer_name, buyer_email, date_time, timezone, property_address, notes } = functionCall.parameters || {};
 
     if (!buyer_name || !buyer_email || !date_time) {
         return res.status(200).json({
@@ -497,16 +568,15 @@ async function handleBookTour(functionCall, callId, res, demo) {
 
     const tourNotes = `Property Tour${property_address ? ` — ${property_address}` : ''}${notes ? `. ${notes}` : ''}`;
 
-    try {
-        const result = await bookAppointment({
-            caller_name: buyer_name,
-            caller_email: buyer_email,
-            date_time,
-            notes: tourNotes,
-            demo,
-        });
-        console.log('[Calendar] Tour booked:', result);
+    const { booked: result, failure } = await bookWithLimits(
+        { caller_name: buyer_name, caller_email: buyer_email, date_time, notes: tourNotes },
+        { callId, demo, timezone },
+    );
+    if (failure) {
+        return res.status(200).json({ results: [{ toolCallId: functionCall.id, result: failure }] });
+    }
 
+    {
         try {
             await storeLeadData(callId, { buyer_name, buyer_email, date_time, property_address, notes: tourNotes, call_id: callId });
         } catch (redisErr) {
@@ -521,15 +591,7 @@ async function handleBookTour(functionCall, callId, res, demo) {
         return res.status(200).json({
             results: [{
                 toolCallId: functionCall.id,
-                result: `The property tour is booked for ${result.friendlyTime}. A calendar invite has been sent to ${buyer_email}. Let them know they are all set and to check their email for the details.`
-            }]
-        });
-    } catch (err) {
-        console.error('[Calendar] Error booking tour:', err.message);
-        return res.status(200).json({
-            results: [{
-                toolCallId: functionCall.id,
-                result: describeBookingFailure(err)
+                result: `The property tour is booked for ${result.friendlyTime}${zoneLabel(date_time, timezone)}. A calendar invite has been sent to ${buyer_email}. Tell them the date, time and time zone, and to check their email.`
             }]
         });
     }

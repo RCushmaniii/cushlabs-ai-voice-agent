@@ -203,3 +203,23 @@ describe("booking", () => {
     await assert.rejects(book("2027-01-04T10:00:00-05:00"), { code: "unconfirmed" });
   });
 });
+
+describe("what the public demo can see", () => {
+  it("reads only free and busy times, never event details", async () => {
+    google.events.push({ start: "2027-01-04T15:00:00.000Z", end: "2027-01-04T16:00:00.000Z", summary: "Private appointment" });
+    const seen = [];
+    const fake = global.fetch;
+    global.fetch = (url, options) => {
+      seen.push(new URL(url).pathname);
+      return fake(url, options);
+    };
+    const slots = await calendar.getAvailableSlots("America/New_York");
+    await calendar.bookAppointment({ ...person, date_time: "2027-01-04T12:00:00-05:00" });
+    assert.doesNotMatch(JSON.stringify(slots), /Private/);
+    // Sign-in, free/busy and creating the new event. Nothing that lists events.
+    assert.deepEqual(
+      [...new Set(seen)].filter((p) => p.startsWith("/calendar/")),
+      ["/calendar/v3/freeBusy", "/calendar/v3/calendars/work/events"],
+    );
+  });
+});
