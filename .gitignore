@@ -11,6 +11,9 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Client settings hold private contacts and this repo is public.
+clients/
+
 # Original image sources (WebP versions are tracked)
 public/portfolio/*.png
 public/portfolio/*.jpg

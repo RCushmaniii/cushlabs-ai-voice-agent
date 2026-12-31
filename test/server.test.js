@@ -18,6 +18,10 @@ process.env.VAPI_WEBHOOK_SECRET = "test-webhook-secret";
 process.env.SENTRY_DSN = "";
 process.env.NODE_ENV = "test";
 
+// Nothing here may reach the real database or Vapi.
+delete process.env.DATABASE_URL;
+process.env.VAPI_ASSISTANT_ID_CUSHLABS ||= "clara";
+
 // Pre-populate require cache with mock modules before anything imports them
 const servicesDir = path.join(__dirname, "..", "services");
 
@@ -452,7 +456,7 @@ describe("Server", () => {
         {
           message: {
             type: "function-call",
-            call: { id: "call-1" },
+            call: { id: "call-1", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             functionCall: {
               id: "fc-1",
               name: "check_availability",
@@ -474,7 +478,7 @@ describe("Server", () => {
         {
           message: {
             type: "function-call",
-            call: { id: "call-2" },
+            call: { id: "call-2", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             functionCall: {
               id: "fc-2",
               name: "book_appointment",
@@ -496,7 +500,7 @@ describe("Server", () => {
         {
           message: {
             type: "function-call",
-            call: { id: "call-3" },
+            call: { id: "call-3", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             functionCall: {
               id: "fc-3",
               name: "book_appointment",
@@ -522,12 +526,13 @@ describe("Server", () => {
         {
           message: {
             type: "function-call",
-            call: { id: "call-4" },
+            call: { id: "call-4", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             functionCall: {
               id: "fc-4",
               name: "qualify_lead",
               parameters: {
                 user_name: "John",
+                contact_info: "john@test.com",
                 business_type: "Plumbing",
                 ai_interest: "Scheduling",
               },
@@ -549,7 +554,7 @@ describe("Server", () => {
         {
           message: {
             type: "function-call",
-            call: { id: "call-5" },
+            call: { id: "call-5", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             functionCall: {
               id: "fc-5",
               name: "lookup_property",
@@ -571,7 +576,7 @@ describe("Server", () => {
         {
           message: {
             type: "function-call",
-            call: { id: "call-6" },
+            call: { id: "call-6", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             functionCall: {
               id: "fc-6",
               name: "lookup_property",
@@ -593,7 +598,7 @@ describe("Server", () => {
         {
           message: {
             type: "end-of-call-report",
-            call: { id: "call-7" },
+            call: { id: "call-7", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             transcript: "Hi. Hello!",
             summary: "Brief call.",
             endedReason: "hangup",
@@ -612,7 +617,7 @@ describe("Server", () => {
         {
           message: {
             type: "function-call",
-            call: { id: "call-8" },
+            call: { id: "call-8", assistantId: process.env.VAPI_ASSISTANT_ID_CUSHLABS },
             functionCall: {
               id: "fc-8",
               name: "future_function",

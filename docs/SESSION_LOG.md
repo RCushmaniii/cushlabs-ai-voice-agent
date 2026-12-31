@@ -98,6 +98,47 @@ suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
 
+## Session: 2026-12-30, night (voice library upgrade live, client foundation built on a branch)
+
+**Outcome:** The web demos run on a supported voice library. The code that lets separate businesses use
+the agent is written and tested offline on `feat/client-foundation`. It is not merged or deployed.
+
+### Accomplished
+
+- Vapi web library 2.5.2 to 3.1.1, deployed and checked with a real call on each page (#96).
+- Per-business settings, a permanent record of requests and calls, automatic recovery, separate
+  booking limits and minute counts. Two fictional businesses tested through the real webhook.
+- A fresh reviewer found nine defects the tests had missed. All fixed, eight with a new test. The
+  ninth stops Sentry from storing webhook bodies and was checked by the reviewer's probe.
+
+- An independent review of pull request 98 found three more: a client booking could be cancelled with no
+  record of it, recovery could stop while a recent request was still open, and an email alone was enough
+  to promise a callback. All reproduced as failing tests first, then fixed. Two related gaps fixed with
+  them: a cancel interrupted halfway forgot which event it was removing, and more than 200 open
+  requests stalled.
+
+### Decisions Made
+
+- No named client yet. Target: Atlanta roofers, phone overflow first (Robert).
+- Recommended, not decided: one Vapi account for demos and one for all clients
+  (`docs/VAPI-ACCOUNTS.md`).
+- Client settings live in the database because this repository is public.
+- Client alerts use Formspree, one form per client (Robert).
+
+### Immediate Next Steps
+
+- [ ] Final independent review of the pull request, then Robert's yes to deploy. Steps, checks, cost and
+      rollback are in `docs/RELEASE-PHASE-1.md`.
+- [ ] After deploying: one real demo booking, changed and cancelled. Events are now created with an ID
+      we choose, and only Google can confirm it accepts that.
+- [ ] Read the Formspree plan's monthly limit before the first client. The free plan is 50 for the whole
+      account, and past the limit messages are stored but not emailed.
+
+### Technical Debt
+
+- The ledger ran on an in-memory Postgres in tests, not on Neon.
+- Sentry's build tool carries a moderate `glob` advisory (GHSA-ph72-6qx5-m2gq). Not part of this work.
+
 ## Session: 2026-12-30, evening (demo booking made to work, typed email box, client delivery written down)
 
 **Outcome:** Clara books, changes and cancels real calendar events on the live demo, and a web caller
