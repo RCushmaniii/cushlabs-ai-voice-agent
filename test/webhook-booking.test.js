@@ -13,6 +13,8 @@ const stub = (name, exports) => {
 let sent = [];
 let delivered = true;
 let calendarError = null;
+let cancelled = [];
+let booked = 0;
 stub("notify.js", {
   notifyOwner: async (subject, fields) => {
     sent.push({ subject, fields });
@@ -31,9 +33,11 @@ stub("db.js", {
 });
 stub("calendar.js", {
   getAvailableSlots: async () => ({ timezone: "America/Chicago", days: [] }),
+  cancelEvent: async (id) => cancelled.push(id),
   bookAppointment: async () => {
     if (calendarError) throw calendarError;
-    return { friendlyTime: "Tuesday, January 5, 11:00 AM" };
+    booked++;
+    return { friendlyTime: "Tuesday, January 5, 11:00 AM", eventId: `ev${booked}` };
   },
 });
 
@@ -54,6 +58,8 @@ beforeEach(() => {
   sent = [];
   delivered = true;
   calendarError = null;
+  cancelled = [];
+  booked = 0;
 });
 
 const post = async (message) =>
@@ -112,12 +118,27 @@ describe("booking through the webhook", () => {
     );
   });
 
-  it("refuses a second booking in the same call", async () => {
+  it("replaces the earlier booking when the same call corrects the email", async () => {
     await book("k4", "ana4@example.com");
-    assert.match(
-      await book("k4", "other@example.com"),
-      /limit has been reached, so nothing is booked/,
-    );
+    assert.match(await book("k4", "right@example.com"), /is booked/);
+    assert.deepEqual(cancelled, ["ev1"]);
+  });
+
+  it("keeps the earlier booking when the replacement fails", async () => {
+    await book("k6", "ana6@example.com");
+    calendarError = new Error("down");
+    await book("k6", "new6@example.com");
+    assert.deepEqual(cancelled, []);
+  });
+
+  it("cancels only what this call booked", async () => {
+    const cancel = async (callId) =>
+      (await post({ type: "tool-calls", call: { id: callId }, toolCallList: [toolCall("cancel_booking", {})] })).results[0].result;
+    assert.match(await cancel("k7"), /there is none/);
+    await book("k7", "ana7@example.com");
+    assert.match(await cancel("k8"), /there is none/);
+    assert.match(await cancel("k7"), /is cancelled/);
+    assert.deepEqual(cancelled, ["ev1"]);
   });
 
   it("answers every tool called in one turn", async () => {

@@ -111,3 +111,20 @@ describe("booking limits", () => {
     assert.equal(allowed, 7); // 10 a day, 3 already held
   });
 });
+
+describe("the email about a failed booking", () => {
+  const { emailBody } = require("../services/notify");
+
+  it("leads with the task and reads like a note, not a database row", () => {
+    const body = emailBody("Booking NOT confirmed: Ana", {
+      name: "Ana",
+      email: "ana@example.com",
+      requested_time: "2026-12-31T10:00:00-06:00",
+      time_zone: "America/Mexico_City",
+      notes: "",
+      call_id: "abc",
+    });
+    assert.deepEqual(Object.keys(body), ["What to do", "Name", "Email", "Requested time", "_replyto"]);
+    assert.match(body["Requested time"], /Thursday, December 31.*10:00 AM/);
+  });
+});
