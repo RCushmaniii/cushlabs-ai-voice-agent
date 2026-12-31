@@ -529,6 +529,7 @@
             <div class="form-panel">
                 <h2 data-i18n="form.title">Send a Message</h2>
                 <form id="contactForm">
+                    <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
                     <div class="form-row">
                         <div class="form-group">
                             <label for="name" data-i18n-html="form.name">Name <span class="req">*</span></label>
@@ -680,7 +681,7 @@
     });
     </script>
 
-    <!-- Contact form submission via Formspree -->
+    <!-- Contact form submission -->
     <script>
     document.getElementById('contactForm').addEventListener('submit', async function(e) {
         e.preventDefault();
@@ -712,21 +713,19 @@
         spinner.style.display = 'inline-block';
 
         try {
-            var res = await fetch('https://formspree.io/f/mlgwnqky', {
+            var res = await fetch('/api/contact', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name: name,
                     email: email,
-                    _replyto: email,
-                    phone: phone || undefined,
+                    phone: phone,
                     message: message,
-                    _subject: 'New contact from ' + name + ' — voice.cushlabs.ai',
-                    _language: lang
+                    _gotcha: this.elements._gotcha.value,
+                    language: lang
                 })
             });
-            var data = await res.json();
-            if (!res.ok) throw new Error(data.errors ? data.errors.map(function(e) { return e.message; }).join(', ') : 'Unknown error');
+            if (!res.ok) throw new Error('Not sent: ' + res.status);
 
             this.style.display = 'none';
             successEl.classList.add('visible');

@@ -43,9 +43,9 @@ The demos keep their own fixed settings.
 Adding a client:
 
 1. The client shares their Google calendar with the CushLabs booking account ("make changes to events").
-2. In Formspree, add and verify the client's email address, make a form that delivers to it, and put the
-   form's ID in `alertForm`. Send one test and confirm it arrived: Formspree does not report messages it
-   held as spam. Its monthly limit is shared by every form on the account, the demos included.
+2. Put one to three of the client's email addresses in `alertEmails`. Send one test and have the client
+   confirm it is in their inbox and not in spam. All alerts, the contact page and the demos share the
+   Resend account's 100 emails a day.
 3. Print a blank settings file, fill it in, and check it:
 
    ```powershell
@@ -96,16 +96,15 @@ How clients should share or split Vapi accounts: `docs/VAPI-ACCOUNTS.md`.
 
 ## Which email service sends client alerts
 
-Formspree, for the first clients. Reviewed 2026-12-30 against Resend and Brevo.
+Resend, since 2026-12-31 (`services/email.js`), from `info@cushlabs.ai`. It replaced Formspree, whose
+free plan emails 50 messages a month and reports neither spam nor going over the limit.
 
-- **Why not a sender on our own domain yet.** In August 2026 mail from `robert@cushlabs.ai`, correctly
-  set up through Brevo, landed in spam at Yahoo and at an unrelated Gmail. The client portal's
-  `docs/EMAIL-DELIVERABILITY.md` concludes the cause is the domain's low volume and that changing provider
-  would not fix it. Resend would send from the same domain. That was not tested with Resend itself.
-- **What Resend does better.** It refuses with an error when over its limit, and reports delivery and
-  bounces. Its free plan is 3,000 a month and 100 a day. Formspree does neither, and its free plan is 50.
-- **Change over when** a test alert to a real client's inbox does not arrive, or the number of alerts
-  outgrows Formspree's plan. Only `services/notify.js` and one setting would change.
+- **Free plan:** 3,000 a month and 100 a day. Past that it refuses with an error, and we report every
+  refusal to Sentry.
+- **The remaining risk is spam filtering.** In August 2026 mail from `robert@cushlabs.ai` sent through
+  Brevo landed in spam at Yahoo and at an unrelated Gmail. The client portal's
+  `docs/EMAIL-DELIVERABILITY.md` blames the domain's low volume. Accepted by Resend does not mean it
+  reached the inbox, so test each client's address before going live.
 
 An email that does not arrive never loses a request: it stays in the record, and
 `node scripts/recover.js` lists it if the alert was refused.

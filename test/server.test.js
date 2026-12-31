@@ -22,6 +22,23 @@ process.env.NODE_ENV = "test";
 delete process.env.DATABASE_URL;
 process.env.VAPI_ASSISTANT_ID_CUSHLABS ||= "clara";
 
+// What the contact form saved and sent, and what is broken.
+const contact = { saved: [], sent: [] };
+
+require.cache[require.resolve("../services/email")] = {
+  id: require.resolve("../services/email"),
+  filename: require.resolve("../services/email"),
+  loaded: true,
+  exports: {
+    isEmail: (t) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t),
+    sendEmail: async (m) => {
+      if (contact.emailDown) return false;
+      contact.sent.push(m);
+      return true;
+    },
+  },
+};
+
 // Pre-populate require cache with mock modules before anything imports them
 const servicesDir = path.join(__dirname, "..", "services");
 
@@ -45,6 +62,10 @@ require.cache[require.resolve(path.join(servicesDir, "db.js"))] = {
     initDb: async () => {},
     saveLead: async () => ({ id: 1 }),
     saveBooking: async () => ({ id: 1 }),
+    saveContactMessage: async (m) => {
+      if (contact.databaseDown) throw new Error("database is down");
+      contact.saved.push(m);
+    },
     updateLeadWithCallData: async () => {},
   },
 };
@@ -143,7 +164,7 @@ describe("Server", () => {
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "font-src 'self' https://fonts.gstatic.com",
           "img-src 'self' data: blob:",
-          "connect-src 'self' https://*.vapi.ai https://*.daily.co https://*.pluot.blue https://*.sentry.io https://cdn.jsdelivr.net https://formspree.io https://vitals.cushlabs.ai wss:",
+          "connect-src 'self' https://*.vapi.ai https://*.daily.co https://*.pluot.blue https://*.sentry.io https://cdn.jsdelivr.net https://vitals.cushlabs.ai wss:",
           "media-src 'self' blob: https://*.daily.co https://*.pluot.blue",
           "worker-src 'self' blob:",
           "frame-src 'none'",
@@ -188,19 +209,7 @@ describe("Server", () => {
       });
     });
 
-    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    app.post("/api/contact", async (req, res) => {
-      const { name, email, phone, message } = req.body;
-      if (!name || !email || !message) {
-        return res
-          .status(400)
-          .json({ error: "Name, email, and message are required." });
-      }
-      if (!EMAIL_RE.test(email)) {
-        return res.status(400).json({ error: "Invalid email address." });
-      }
-      res.json({ ok: true });
-    });
+    app.use("/api/contact", require("../routes/contact"));
 
     app.use("/api/webhook", webhookRouter);
 
@@ -322,14 +331,41 @@ describe("Server", () => {
 
   // --- Contact Form ---
   describe("POST /api/contact", () => {
-    it("accepts valid submission", async () => {
-      const res = await request(server, "POST", "/api/contact", {
-        name: "Test User",
-        email: "test@example.com",
-        message: "Hello",
+    const valid = {
+      name: "Test User",
+      email: "test@example.com",
+      message: "Hello",
+    };
+    const post = async (body, broken = {}) => {
+      Object.assign(contact, {
+        saved: [],
+        sent: [],
+        databaseDown: false,
+        emailDown: false,
+        ...broken,
       });
+      return request(server, "POST", "/api/contact", body);
+    };
+
+    it("saves the message and emails it, with replies going to the visitor", async () => {
+      const res = await post(valid);
       assert.equal(res.status, 200);
-      assert.equal(res.body.ok, true);
+      assert.equal(contact.saved.length, 1);
+      assert.equal(contact.sent[0].to, "robert@cushlabs.ai");
+      assert.equal(contact.sent[0].replyTo, "test@example.com");
+    });
+
+    it("reports failure only when the message is neither saved nor emailed", async () => {
+      assert.equal((await post(valid, { databaseDown: true })).status, 200);
+      assert.equal((await post(valid, { emailDown: true })).status, 200);
+      const lost = await post(valid, { databaseDown: true, emailDown: true });
+      assert.equal(lost.status, 502);
+    });
+
+    it("quietly drops a bot that fills in the hidden field", async () => {
+      const res = await post({ ...valid, _gotcha: "x" });
+      assert.equal(res.status, 200);
+      assert.equal(contact.saved.length + contact.sent.length, 0);
     });
 
     it("rejects missing fields", async () => {

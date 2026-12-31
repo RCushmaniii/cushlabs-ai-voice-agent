@@ -124,7 +124,7 @@ describe("the email about a failed booking", () => {
       notes: "",
       call_id: "abc",
     });
-    assert.deepEqual(Object.keys(body), ["What to do", "Name", "Email", "Requested time", "_replyto"]);
+    assert.deepEqual(Object.keys(body), ["What to do", "Name", "Email", "Requested time"]);
     assert.match(body["Requested time"], /Thursday, December 31.*10:00 AM/);
   });
 });
@@ -132,34 +132,83 @@ describe("the email about a failed booking", () => {
 describe("who receives an alert", () => {
   const { mock } = require("node:test");
   const { notifyOwner } = require("../services/notify");
-  const client = { id: "peach", name: "Peach Roofing", alertForm: "peachform" };
+  const client = { id: "peach", name: "Peach Roofing", alertEmails: ["office@peach.example"] };
 
-  it("uses the client's own form, and the demo form for everything else", async () => {
-    const posts = [];
+  /** Answer every request to Resend with `reply` and return what was sent. */
+  async function sending(reply, work) {
+    const sent = [];
+    process.env.RESEND_API_KEY = "test-key";
     const fetched = mock.method(global, "fetch", async (url, { body }) => {
-      posts.push([url, JSON.parse(body)._subject]);
-      return { ok: true };
+      sent.push({ url, ...JSON.parse(body) });
+      if (reply instanceof Error) throw reply;
+      return { ok: reply.status === 200, status: reply.status, json: async () => reply.body };
     });
-    assert.equal(await notifyOwner("New lead: Ana", {}, client), true);
-    assert.equal(await notifyOwner("New lead: Ana", {}, { isDemo: true }), true);
-    assert.equal(await notifyOwner("New lead: Ana", {}), true);
-    fetched.mock.restore();
-    assert.deepEqual(posts, [
-      ["https://formspree.io/f/peachform", "[Peach Roofing] New lead: Ana"],
-      ["https://formspree.io/f/mlgwnqky", "[Voice demo] New lead: Ana"],
-      ["https://formspree.io/f/mlgwnqky", "[Voice demo] New lead: Ana"],
-    ]);
+    const logged = mock.method(console, "error", () => {});
+    try {
+      await work();
+    } finally {
+      fetched.mock.restore();
+      logged.mock.restore();
+      delete process.env.RESEND_API_KEY;
+    }
+    return { sent, log: JSON.stringify(logged.mock.calls.map((c) => c.arguments)) };
+  }
+  const accepted = { status: 200, body: { id: "email-1" } };
+
+  it("goes to the client's own address, and to Robert for everything else", async () => {
+    const { sent } = await sending(accepted, async () => {
+      assert.equal(await notifyOwner("New lead: Ana", {}, client), true);
+      assert.equal(await notifyOwner("New lead: Ana", {}, { isDemo: true }), true);
+      assert.equal(await notifyOwner("New lead: Ana", {}), true);
+    });
+    assert.deepEqual(
+      sent.map((m) => [m.url, m.to, m.subject]),
+      [
+        ["https://api.resend.com/emails", ["office@peach.example"], "[Peach Roofing] New lead: Ana"],
+        ["https://api.resend.com/emails", ["robert@cushlabs.ai"], "[Voice demo] New lead: Ana"],
+        ["https://api.resend.com/emails", ["robert@cushlabs.ai"], "[Voice demo] New lead: Ana"],
+      ],
+    );
   });
 
-  it("reports a refusal without logging the client caller's name", async () => {
-    const fetched = mock.method(global, "fetch", async () => ({ ok: false, status: 429 }));
+  it("lets a reply reach the caller, but only at a real address", async () => {
+    const { sent } = await sending(accepted, async () => {
+      await notifyOwner("New lead: Ana", { contact_info: "ana@example.com" });
+      await notifyOwner("New lead: Ana", { contact_info: "404-555-0142" });
+    });
+    assert.equal(sent[0].reply_to, "ana@example.com");
+    assert.equal("reply_to" in sent[1], false);
+    assert.match(sent[1].text, /Contact: 404-555-0142/);
+  });
+
+  it("shows what a caller said as text, never as markup", async () => {
+    const { sent } = await sending(accepted, () =>
+      notifyOwner("New lead: <b>Ana</b>\nBcc: x", { notes: '<img src="x">' }),
+    );
+    assert.doesNotMatch(sent[0].html, /<img|<b>/);
+    assert.match(sent[0].html, /&lt;img src=&quot;x&quot;&gt;/);
+    assert.doesNotMatch(sent[0].subject, /\n/);
+  });
+
+  it("reports a refusal without logging who called", async () => {
+    const refusals = [
+      { status: 429, body: { name: "daily_quota_exceeded", message: "for ana@example.com" } },
+      { status: 200, body: {} },
+      new Error("timed out"),
+    ];
+    for (const refusal of refusals) {
+      const { log } = await sending(refusal, async () => {
+        assert.equal(await notifyOwner("New lead: Ana", {}, client), false);
+      });
+      assert.match(log, /Not sent \(alert for peach\)/);
+      assert.doesNotMatch(log, /Ana|ana@/);
+    }
+  });
+
+  it("says no when the key is missing", async () => {
     const logged = mock.method(console, "error", () => {});
     assert.equal(await notifyOwner("New lead: Ana", {}, client), false);
-    const lines = JSON.stringify(logged.mock.calls.map((c) => c.arguments));
-    fetched.mock.restore();
     logged.mock.restore();
-    assert.match(lines, /429/);
-    assert.doesNotMatch(lines, /Ana/);
   });
 });
 
