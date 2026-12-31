@@ -168,7 +168,7 @@ describe("the email box", () => {
   const page = (name) => readFileSync(require.resolve(`../public/${name}.html`), "utf8");
 
   it("is on every page with a web call, and only those assistants mention it", () => {
-    for (const name of ["index", "medspa", "trades", "nyc-coaching"]) {
+    for (const name of ["index", "medspa", "trades", "nyc-coaching", "roofing"]) {
       assert.match(page(name), /attachEmailBox\(vapi\)/, name);
     }
     for (const [name, config] of Object.entries(WEB_ASSISTANTS)) {
