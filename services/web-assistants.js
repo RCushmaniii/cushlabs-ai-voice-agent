@@ -43,14 +43,28 @@ const booking = (lang, { check, book }) =>
 3. Si el horario que piden no está en la lista, di que no está disponible y ofrece dos que sí. Nunca digas por qué está ocupado: no conoces el contenido del calendario, solo si está libre u ocupado.
 4. Pide nombre completo y correo electrónico. Repite el correo letra por letra.
 5. Antes de agendar, repite fecha, hora y zona horaria y espera un sí.
-6. Llama a ${book}. Di que la cita quedó agendada solo si la herramienta lo confirma. Si no la confirma, dilo claramente y haz lo que indique el resultado.`
+6. Llama a ${book}. Di que la cita quedó agendada solo si la herramienta lo confirma. Si no la confirma, dilo claramente y haz lo que indique el resultado.
+7. Para cambiar la hora, el nombre o el correo de una cita hecha en esta llamada, vuelve a llamar a ${book} con los datos corregidos: la anterior se cancela sola. Para cancelarla, llama a cancel_booking.
+
+CORREOS DELETREADOS
+- La transcripción suele escribir la letra O como el número 0. En un correo, todo "0" es la letra o, a menos que la persona haya dicho "cero".
+- Repite el correo carácter por carácter, diciendo "la letra o" o "el número cero", y cuenta las letras repetidas. Si es largo o poco común, pide que lo deletree con palabras, como "O de Oscar".
+- Envía a la herramienta exactamente lo que la persona confirmó.
+- Si después de dos intentos no queda claro, no adivines: pide un teléfono, llama a save_lead y di que Robert confirmará la cita.`
     : `BOOKING RULES (these override any other instruction about appointments). Today is ${TODAY}.
 1. Ask what city or time zone the caller is in, if you do not know it yet. "Central time" is America/Chicago in the United States and America/Mexico_City in Mexico. If unclear, ask which country.
 2. Call ${check} with that time zone before mentioning any time. Offer only times the tool gave you.
 3. If the time they ask for is not listed, say it is not available and offer two that are. Never say why it is taken: you do not know what is on the calendar, only whether a time is free or busy.
 4. Ask for full name and email address. Spell the email back.
 5. Before booking, read back the date, time and time zone and wait for a yes.
-6. Call ${book}. Say it is booked only if the tool confirms it. If it does not, say so plainly and do what the result tells you.`;
+6. Call ${book}. Say it is booked only if the tool confirms it. If it does not, say so plainly and do what the result tells you.
+7. To change the time, name or email of a booking made in this call, call ${book} again with the corrected details: the earlier one is cancelled for you. To cancel it, call cancel_booking.
+
+SPELLED EMAIL ADDRESSES
+- The transcription often writes the letter O as the digit 0. In an email address every "0" is the letter o unless the caller said "zero".
+- Read the address back one character at a time, saying "the letter O" or "the number zero", and count repeated letters. If it is long or unusual, ask them to spell it with words, as in "O for Oscar".
+- Send the tool exactly what the caller confirmed.
+- If it is still unclear after two tries, do not guess: take a phone number, call save_lead and say Robert will confirm the time.`;
 
 const DEMO_NOTE = {
   en: "This business is a fictitious demonstration built by CushLabs. A booking is real and goes on Robert's calendar, so before booking say the invitation will come from CushLabs.",
@@ -122,6 +136,7 @@ const dateTime = text(
 );
 
 const TOOLS = {
+  cancel_booking: fn("cancel_booking", "Cancel the booking made during this call.", {}, []),
   check_availability: fn(
     "check_availability",
     "Get open 30-minute times. Call before mentioning any time.",
@@ -190,7 +205,7 @@ const TOUR_TOOLS = {
 };
 
 const APPOINTMENTS = {
-  tools: ["check_availability", "book_appointment", "save_lead"],
+  tools: ["check_availability", "book_appointment", "cancel_booking", "save_lead"],
   names: { check: "check_availability", book: "book_appointment" },
 };
 
@@ -217,7 +232,7 @@ const WEB_ASSISTANTS = {
   VAPI_ASSISTANT_ID_REALESTATE: {
     lang: "en",
     demo: true,
-    tools: ["check_tour_availability", "book_tour"],
+    tools: ["check_tour_availability", "book_tour", "cancel_booking"],
     names: { check: "check_tour_availability", book: "book_tour" },
   },
 };

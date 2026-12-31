@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const { storeLeadData, getLeadData, deleteLeadData } = require('../services/redis');
-const { getAvailableSlots, bookAppointment } = require('../services/calendar');
+const { getAvailableSlots, bookAppointment, cancelEvent } = require('../services/calendar');
 const { demoLabelForAssistantId } = require('../services/assistants');
 const { saveLead, saveBooking, updateLeadWithCallData } = require('../services/db');
 const { createOutboundTools } = require('../services/outbound/tools');
@@ -19,6 +19,19 @@ function getOutboundTools() {
         });
     }
     return outboundTools;
+}
+
+// The booking each live call has made, so the same caller can correct or cancel
+// it and nobody can touch anyone else's. Held for an hour, longer than any call.
+const madeThisCall = new Map();
+const MAX_CHANGES = 2;
+
+function remember(callId, booking) {
+    if (callId === 'unknown') return;
+    madeThisCall.set(callId, booking);
+    setTimeout(() => {
+        if (madeThisCall.get(callId) === booking) madeThisCall.delete(callId);
+    }, 3600000).unref();
 }
 
 // Load mock MLS data
@@ -206,6 +219,9 @@ async function handleFunctionCall(message, res) {
         case 'check_tour_availability':
             return handleCheckTourAvailability(functionCall, res);
 
+        case 'cancel_booking':
+            return handleCancelBooking(functionCall, callId, res);
+
         case 'book_tour':
             return handleBookTour(functionCall, callId, res, demo);
 
@@ -312,13 +328,30 @@ async function bookWithLimits(details, { callId, demo, timezone }) {
         assistant: demo || 'CushLabs',
     });
 
-    const limit = await reserveBooking({ callId, email: details.caller_email });
+    // A second booking in one call replaces the first. It still counts against
+    // the email and daily limits, but not the one-per-call limit.
+    const earlier = madeThisCall.get(callId);
+    const changes = earlier ? earlier.changes + 1 : 0;
+    const limit = changes > MAX_CHANGES
+        ? { ok: false }
+        : await reserveBooking({ callId: earlier ? undefined : callId, email: details.caller_email });
     if (!limit.ok) {
         const notified = await report();
         return { failure: `This demo's booking limit has been reached, so nothing is booked. Tell the caller plainly. ${followUp(notified)}` };
     }
     try {
-        return { booked: await bookAppointment({ ...details, demo }) };
+        const booked = await bookAppointment({ ...details, demo, replaces: earlier?.start });
+        // New first, old second: a failure never leaves the caller with neither.
+        if (earlier?.eventId) {
+            try {
+                await cancelEvent(earlier.eventId);
+            } catch (err) {
+                console.error('[Calendar] Old booking not cancelled:', err.message);
+                await notifyOwner(`Delete a duplicate booking: ${details.caller_name}`, { event_id: earlier.eventId });
+            }
+        }
+        remember(callId, { eventId: booked.eventId, start: new Date(details.date_time).getTime(), changes });
+        return { booked };
     } catch (err) {
         console.error('[Calendar] Error booking:', err.message);
         // An unconfirmed event may exist, so it keeps its place in the limits.
@@ -326,6 +359,25 @@ async function bookWithLimits(details, { callId, demo, timezone }) {
         const repickable = err.code === 'unavailable' || err.code === 'needs-offset';
         return { failure: describeBookingFailure(err, repickable ? false : await report()) };
     }
+}
+
+// --- Cancel the booking made in this call ---
+async function handleCancelBooking(functionCall, callId, res) {
+    const reply = (result) => res.status(200).json({ results: [{ toolCallId: functionCall.id, result }] });
+    const earlier = madeThisCall.get(callId);
+
+    if (!earlier?.eventId) {
+        return reply('You can only cancel a booking made during this call, and there is none. Take their name, email and the appointment time, send them with save_lead, and say Robert will cancel it. Do not say it is cancelled.');
+    }
+    try {
+        await cancelEvent(earlier.eventId);
+    } catch (err) {
+        console.error('[Calendar] Error cancelling:', err.message);
+        const notified = await notifyOwner('Cancel a booking by hand', { event_id: earlier.eventId });
+        return reply(`It could not be cancelled. Say so plainly. ${followUp(notified)}`);
+    }
+    remember(callId, { ...earlier, eventId: null, start: undefined });
+    return reply('The booking is cancelled and the cancellation has been emailed. Tell the caller.');
 }
 
 // --- Book Appointment ---

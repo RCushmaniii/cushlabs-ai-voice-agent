@@ -258,13 +258,15 @@ function bookAppointment(details) {
     return booking;
 }
 
-async function createBooking({ caller_name, caller_email, date_time, notes, demo }) {
+async function createBooking({ caller_name, caller_email, date_time, notes, demo, replaces }) {
     const { start, friendlyTime } = parseDateTime(date_time);
     assertBookable(start);
 
     const accessToken = await getAccessToken();
     const end = slotEnd(start);
-    if (!isFree(start, await getBusy(accessToken, start, end))) {
+    // `replaces` is the start of this caller's own booking: keeping that time while
+    // correcting a detail must not fail because their old event occupies it.
+    if (replaces !== start.getTime() && !isFree(start, await getBusy(accessToken, start, end))) {
         throw new SlotError('unavailable', 'already taken');
     }
 
@@ -341,6 +343,20 @@ async function createBooking({ caller_name, caller_email, date_time, notes, demo
     };
 }
 
+/** Remove an event and send its guests the cancellation. */
+async function cancelEvent(eventId) {
+    const res = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId())}/events/${encodeURIComponent(eventId)}?sendUpdates=all`,
+        {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${await getAccessToken()}` },
+            signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS.insert),
+        }
+    );
+    // 410 means it was already gone, which is what was asked for.
+    if (!res.ok && res.status !== 410) throw new Error(`Calendar API ${res.status} on delete`);
+}
+
 function pad(n) {
     return String(n).padStart(2, '0');
 }
@@ -348,4 +364,4 @@ function pad(n) {
 // getAccessToken is exported for services/outbound/owner-calendar.js, which books
 // the outbound owner call through its own code path and shares only the access
 // cache with this file.
-module.exports = { getAvailableSlots, bookAppointment, getAccessToken, SlotError, GOOGLE_TIMEOUT_MS };
+module.exports = { getAvailableSlots, bookAppointment, cancelEvent, getAccessToken, SlotError, GOOGLE_TIMEOUT_MS };
