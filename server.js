@@ -195,6 +195,11 @@ app.get("/trades", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "trades.html"));
 });
 
+// Serve the roofing page
+app.get("/roofing", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "roofing.html"));
+});
+
 // Serve Real Estate demo page
 app.get("/realestate", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "realestate.html"));
