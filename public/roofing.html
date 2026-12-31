@@ -522,17 +522,17 @@
           <path d="M630 26h92v20h-92z" fill="#2f4364" />
           <!-- wall and windows under the eave -->
           <path d="M130 360h810v100H130z" fill="#111d33" />
-          <path d="M250 392h110v68H250zM470 392h110v68H470zM690 392h110v68H690z" fill="#f3c98b" />
+          <path
+            d="M250 392h110v68H250zM470 392h110v68H470zM690 392h110v68H690z"
+            fill="#f3c98b"
+          />
           <!-- roof slope -->
           <path d="M240 120H940V360H70z" fill="#2a3c5b" />
           <path d="M240 120H940V360H70z" fill="url(#shingles)" />
           <path d="M232 112H940v14H226z" fill="#4a648f" />
           <path d="M66 354H940v14H58z" fill="#4a648f" />
           <!-- the shingles the storm took -->
-          <path
-            d="M518 216h84v18h28v18h-84v18h-56v-36h28z"
-            fill="#ff6a3d"
-          />
+          <path d="M518 216h84v18h28v18h-84v18h-56v-36h28z" fill="#ff6a3d" />
         </svg>
         <div class="wrap">
           <p class="for">AI receptionist for roofers</p>
@@ -587,7 +587,7 @@
                     aria-label="Position in the call"
                   />
                 </div>
-                <span class="time" id="time">1:40</span>
+                <span class="time" id="time">1:30</span>
               </div>
               <audio
                 id="audio"
@@ -604,74 +604,74 @@
                   <b>Mike:</b> Hey there, thanks for calling Summit Home
                   Services. This is Mike. How can I help you today?
                 </li>
-                <li data-t="4.6">
+                <li data-t="4.1">
                   <b>David:</b> Hi, Mike. We had that storm come through last
                   night, and there are shingles all over my yard. Could somebody
                   come check my roof this Thursday?
                 </li>
-                <li data-t="13.4">
+                <li data-t="11.6">
                   <b>Mike:</b> Oh, no. Sorry to hear that. That storm is rough
                   on a lot of folks. We can definitely get someone out to take a
                   look. Before I check the schedule, can I ask what city you're
                   in or what time zone you're working with?
                 </li>
-                <li data-t="22">
+                <li data-t="19.5">
                   <b>David:</b> It's 218 Maple Street, in Marietta, Georgia.
                 </li>
-                <li data-t="26">
+                <li data-t="22.6">
                   <b>Mike:</b> Hold on a sec. Good news. We've got some openings
                   this Thursday. A few times that work are 10 AM, 1 PM and 5 PM
                   Eastern time. Any of those work for you?
                 </li>
-                <li data-t="37.6">
+                <li data-t="33.9">
                   <b>David:</b> Thursday afternoon is best. I'm around any time
                   after two.
                 </li>
-                <li data-t="41.8">
+                <li data-t="37.8">
                   <b>Mike:</b> How does 2 PM this Thursday sound?
                 </li>
-                <li data-t="44.6">
+                <li data-t="40.7">
                   <b>David:</b> I don't need to pick a slot right now. Just have
                   somebody call me to confirm Thursday.
                 </li>
-                <li data-t="50.2">
+                <li data-t="44.4">
                   <b>Mike:</b> No problem at all. I'll grab your info and have
                   someone from the team reach out to confirm. What's your name
                   and best phone number?
                 </li>
-                <li data-t="58">
+                <li data-t="51.3">
                   <b>David:</b> It's David Mitchell. And the best number is
                   404-555-0142.
                 </li>
-                <li data-t="64">
+                <li data-t="56.7">
                   <b>Mike:</b> Got it, David. And what's the best email address
                   to reach you at? Go ahead and type it in the box on your
                   screen if that's easier, or just say it aloud.
                 </li>
-                <li data-t="70.8">
+                <li data-t="63.5">
                   <b>David:</b> I'd rather not do email. Can somebody just call
                   me back to set it up?
                 </li>
-                <li data-t="75.8">
+                <li data-t="67.6">
                   <b>Mike:</b> Absolutely. No problem. We'll have someone call
                   you back to confirm the details. Let me get that saved for you
                   right now. Hold on a sec. All set, David. Someone from our
                   team will give you a call to confirm Thursday afternoon. Is
                   there anything else I can help you with?
                 </li>
-                <li data-t="91.6">
+                <li data-t="83.5">
                   <b>David:</b> No, that's everything. Thanks, Mike. Bye.
                 </li>
-                <li data-t="94.8">
+                <li data-t="86.5">
                   <b>Mike:</b> Thanks for calling, David. We'll get you taken
                   care of. Have a good one. Bye.
                 </li>
               </ol>
               <p class="note">
-                This is a recording of our browser demo, with the pauses
-                shortened. Mike's side was not scripted. David is a made-up
-                homeowner with a computer voice, and Summit Home Services is a
-                made-up company.
+                This is a recording of our browser demo. Mike's side is exactly
+                what he said, with the pauses shortened. David is a made-up
+                homeowner. His lines are read by a computer voice, re-recorded
+                after the call. Summit Home Services is made up too.
               </p>
             </div>
 
@@ -851,13 +851,13 @@
       (function () {
         const $ = (id) => document.getElementById(id);
         const audio = $("audio");
-        const LENGTH = 99.8;
+        const LENGTH = 90.6;
         // Loudness of the recording itself, so the picture matches the sound.
         const PEAKS = [
-          56, 72, 54, 41, 57, 47, 61, 67, 49, 69, 72, 59, 76, 74, 66, 86, 59,
-          68, 71, 53, 76, 64, 41, 69, 79, 73, 47, 72, 39, 74, 67, 78, 57, 100,
-          67, 48, 48, 73, 81, 67, 68, 35, 84, 75, 52, 41, 80, 74, 51, 78, 49,
-          49, 80, 53, 72, 71, 73, 64, 65, 71, 59, 50, 67, 56,
+          94, 89, 58, 52, 86, 70, 64, 57, 73, 79, 70, 64, 84, 49, 67, 39, 58,
+          68, 42, 81, 70, 67, 33, 51, 82, 89, 47, 65, 38, 65, 81, 100, 88, 67,
+          46, 54, 51, 71, 68, 42, 55, 79, 85, 49, 37, 67, 71, 59, 82, 47, 44,
+          76, 54, 42, 88, 81, 68, 63, 61, 40, 30, 43, 70, 80,
         ];
         const bars = PEAKS.map((h) => {
           const bar = document.createElement("i");
