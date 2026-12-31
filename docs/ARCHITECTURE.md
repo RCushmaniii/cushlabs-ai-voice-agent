@@ -118,7 +118,7 @@ const assistants = {
 
 The Vapi Web SDK requires a double-default unwrap when loaded as ESM:
 ```js
-import VapiModule from "https://cdn.jsdelivr.net/npm/@vapi-ai/web@latest/+esm";
+import VapiModule from "https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm";
 const Vapi = VapiModule.default || VapiModule;
 ```
 
