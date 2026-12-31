@@ -17,6 +17,12 @@ for it. Verified against this codebase and the live box on arrival.
 
 ---
 
+- [ ] **Mike told a caller "The roof damage isn't too bad."** He had not seen the roof and the caller had
+      not said it. Seen once, on the live `/roofing` test call of 2026-12-31 (`01a2ce7e`). It may be a
+      clipped "hopefully"; the stored text does not settle it. _Blocks:_ nothing today, but a roofer
+      watching the demo would notice. _Fix:_ a rule in `services/web-assistants.js` against judging damage,
+      then deploy and run `sync-assistants.js`. _Closes when:_ a live storm-damage call has no such remark.
+
 - [ ] **James, Sophia, Mike and David have not booked in a test.** Only Clara has (typed chat in both
       languages, and a voice call by Robert in English). The others received the same tools and rules
       from `services/web-assistants.js`. _Blocks:_ showing those demos as booking demos.
@@ -34,6 +40,12 @@ for it. Verified against this codebase and the live box on arrival.
       first client are in `docs/CLIENT-DELIVERY.md`.
 
 ---
+
+_Released 2026-12-31: the `/roofing` redesign (#103), deployed as `ce31d2c`. One real call on the live page
+(142 seconds, $0.25) showed the running transcript, and the note came out right: name, number, address,
+"Callback needed", no booking claimed. The lead was saved and its alert reached Robert's inbox. The server's
+answers do arrive in the browser in the format `js/roofing.js` reads. Not checked: a booking made from this
+page, Safari and iPhone._
 
 _Closed 2026-12-31: alerts and contact messages go through Resend, which refuses with an error, and every
 refusal is reported to Sentry (#101, deployed as `cd79fd7`). A call alert sent by the live container and a
