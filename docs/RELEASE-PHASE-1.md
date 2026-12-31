@@ -1,6 +1,7 @@
 # Releasing Phase 1: deploy, check, roll back
 
-Written 2026-12-30 for pull request 98. Nothing here has been run. Every step needs Robert's approval.
+Written 2026-12-30 for pull request 98. Run on 2026-12-31 with
+Robert's approval: every check passed. Results are in `docs/SESSION_LOG.md`.
 
 ## What the release changes in production
 
