@@ -17,6 +17,7 @@ const LANGUAGES = ["en", "es"];
 const PROFILE_TTL_MS = 60000;
 
 const DEMO_ID = "cushlabs-demo";
+const DEMO_FORM = "mlgwnqky"; // the public contact form, which delivers to Robert
 
 /** Every web and phone demo, with the values they have always had. */
 const DEMO = {
@@ -150,10 +151,8 @@ function profileErrors(p) {
   );
 
   need(
-    Array.isArray(p.notifyEmails) &&
-      p.notifyEmails.length > 0 &&
-      p.notifyEmails.every(isEmail),
-    "notifyEmails: missing or not email addresses",
+    /^[a-z0-9]{6,20}$/.test(p.alertForm || "") && p.alertForm !== DEMO_FORM,
+    "alertForm: the ID of this client's own Formspree form, the part after /f/",
   );
   need(
     isText(p.followUp?.name),
@@ -196,7 +195,7 @@ function profileErrors(p) {
 /** Routes, calendars and ids that two businesses both claim. */
 function conflicts(profiles) {
   const found = [];
-  for (const field of ["assistantIds", "phoneNumberIds", "calendarId"]) {
+  for (const field of ["assistantIds", "phoneNumberIds", "calendarId", "alertForm"]) {
     const owner = new Map();
     for (const p of profiles) {
       for (const value of [].concat(p[field] || [])) {
@@ -321,6 +320,7 @@ const listed = (list, value) =>
 module.exports = {
   DEMO,
   DEMO_ID,
+  DEMO_FORM,
   profileErrors,
   conflicts,
   resolveBusiness,

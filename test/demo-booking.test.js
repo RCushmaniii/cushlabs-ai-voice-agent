@@ -129,6 +129,40 @@ describe("the email about a failed booking", () => {
   });
 });
 
+describe("who receives an alert", () => {
+  const { mock } = require("node:test");
+  const { notifyOwner } = require("../services/notify");
+  const client = { id: "peach", name: "Peach Roofing", alertForm: "peachform" };
+
+  it("uses the client's own form, and the demo form for everything else", async () => {
+    const posts = [];
+    const fetched = mock.method(global, "fetch", async (url, { body }) => {
+      posts.push([url, JSON.parse(body)._subject]);
+      return { ok: true };
+    });
+    assert.equal(await notifyOwner("New lead: Ana", {}, client), true);
+    assert.equal(await notifyOwner("New lead: Ana", {}, { isDemo: true }), true);
+    assert.equal(await notifyOwner("New lead: Ana", {}), true);
+    fetched.mock.restore();
+    assert.deepEqual(posts, [
+      ["https://formspree.io/f/peachform", "[Peach Roofing] New lead: Ana"],
+      ["https://formspree.io/f/mlgwnqky", "[Voice demo] New lead: Ana"],
+      ["https://formspree.io/f/mlgwnqky", "[Voice demo] New lead: Ana"],
+    ]);
+  });
+
+  it("reports a refusal without logging the client caller's name", async () => {
+    const fetched = mock.method(global, "fetch", async () => ({ ok: false, status: 429 }));
+    const logged = mock.method(console, "error", () => {});
+    assert.equal(await notifyOwner("New lead: Ana", {}, client), false);
+    const lines = JSON.stringify(logged.mock.calls.map((c) => c.arguments));
+    fetched.mock.restore();
+    logged.mock.restore();
+    assert.match(lines, /429/);
+    assert.doesNotMatch(lines, /Ana/);
+  });
+});
+
 describe("the email box", () => {
   const { readFileSync } = require("node:fs");
   const page = (name) => readFileSync(require.resolve(`../public/${name}.html`), "utf8");

@@ -101,7 +101,7 @@ const ROOFER = {
   calendarId: "calendar-a",
   assistantIds: ["assistant-a"],
   phoneNumberIds: ["number-a"],
-  notifyEmails: ["office@peach.example.com"],
+  alertForm: "peachform",
   followUp: { name: "the office", fallback: "Ask them to call 404-555-0199." },
   escalation: [{ name: "Dana", phone: "+14045550199" }],
   limits: {
@@ -114,6 +114,7 @@ const ROOFER = {
 const HVAC = {
   ...ROOFER,
   id: "clima-tapatio",
+  alertForm: "climaform",
   name: "Clima Tapatío",
   publicNumber: "+52 33 5555 0100",
   timezone: "America/Mexico_City",
@@ -424,6 +425,9 @@ describe("settings checks", () => {
     assert.deepEqual(profileErrors(ROOFER), []);
     assert.deepEqual(profileErrors(HVAC), []);
     assert.deepEqual(conflicts([ROOFER, HVAC]), []);
+    const shared = { ...HVAC, alertForm: ROOFER.alertForm };
+    assert.match(conflicts([ROOFER, shared]).join(), /alertForm/);
+    assert.match(profileErrors({ ...ROOFER, alertForm: "mlgwnqky" }).join(), /alertForm/);
   });
 
   it("catches a transfer that would ring the assistant again", () => {

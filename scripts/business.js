@@ -34,7 +34,7 @@ const EXAMPLE = {
   busyCalendarIds: [],
   assistantIds: ["REPLACE Vapi assistant ID"],
   phoneNumberIds: ["REPLACE Vapi phone number ID"],
-  notifyEmails: ["REPLACE email"],
+  alertForm: "REPLACE Formspree form ID, the part after /f/",
   followUp: {
     name: "the office",
     fallback: "Ask them to call REPLACE a number that does not forward here.",
@@ -68,9 +68,6 @@ async function main([command, file]) {
       await require("../services/ledger").activeProfiles()
     ).filter((p) => p.id !== profile.id);
     errors.push(...conflicts([...others, profile]));
-  }
-  if (command === "on" && !require("../services/notify").CLIENT_ALERTS_READY) {
-    errors.push("clients cannot be switched on yet: there is no email sender for their alerts");
   }
   if (errors.length) {
     throw new Error(`Not usable:\n- ${errors.join("\n- ")}`);

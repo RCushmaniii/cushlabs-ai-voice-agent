@@ -117,13 +117,15 @@ the agent is written and tested offline on `feat/client-foundation`. It is not m
 - Recommended, not decided: one Vapi account for demos and one for all clients
   (`docs/VAPI-ACCOUNTS.md`).
 - Client settings live in the database because this repository is public.
+- Client alerts use Formspree, one form per client (Robert).
 
 ### Immediate Next Steps
 
 - [ ] Independent review of the pull request, then Robert's yes to deploy.
 - [ ] After deploying: one real demo booking, changed and cancelled. Events are now created with an ID
       we choose, and only Google can confirm it accepts that.
-- [ ] Robert chooses an email sender for client alerts. No client can be switched on without one.
+- [ ] Read the Formspree plan's monthly limit before the first client. The free plan is 50 for the whole
+      account, and past the limit messages are stored but not emailed.
 
 ### Technical Debt
 

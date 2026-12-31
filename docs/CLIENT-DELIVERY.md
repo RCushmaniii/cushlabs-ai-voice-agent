@@ -43,7 +43,10 @@ The demos keep their own fixed settings.
 Adding a client:
 
 1. The client shares their Google calendar with the CushLabs booking account ("make changes to events").
-2. Print a blank settings file, fill it in, and check it:
+2. In Formspree, add and verify the client's email address, make a form that delivers to it, and put the
+   form's ID in `alertForm`. Send one test and confirm it arrived: Formspree does not report messages it
+   held as spam. Its monthly limit is shared by every form on the account, the demos included.
+3. Print a blank settings file, fill it in, and check it:
 
    ```powershell
    node scripts/business.js example
@@ -53,8 +56,7 @@ Adding a client:
    node scripts/business.js check clients/REPLACE-ME.json
    ```
 
-3. Save it switched off with `save`, then `on` when testing is finished. `on` refuses until clients have
-   an email sender (see "Not built").
+4. Save it switched off with `save`, then `on` when testing is finished.
 
 Keep these files in `clients/`. Git ignores it, because this repository is public.
 
@@ -78,8 +80,6 @@ ssh deploy@178.156.192.117 'docker exec voice-agent node scripts/recover.js'
 
 - **The client assistant's own wording.** The settings exist; the script that turns them into a voice
   assistant needs paid test calls.
-- **An email sender for clients.** Today's form only delivers to Robert, so client alerts are held as
-  "not delivered" until a sender is chosen.
 - **Phone:** numbers, forwarding, live transfer to a person, and refusing calls over the allowance.
 - **Outlook and booking software.** Added when a client needs one. Expect Microsoft to need the
   client's IT admin for an unverified publisher.
