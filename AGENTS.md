@@ -56,6 +56,11 @@ cushlabs-ai-voice-agent/
 ├── routes/
 │   └── webhook.js          # Vapi webhook handlers
 ├── services/
+│   ├── businesses.js       # Which business a call belongs to, and its settings
+│   ├── requests.js         # Booking, cancelling, leads: what the assistant may claim
+│   ├── ledger.js           # Permanent record of requests, calls and client settings
+│   ├── recovery.js         # Finishes what a call could not
+│   ├── calls.js            # Accounts for finished calls and minutes
 │   ├── calendar.js         # Google Calendar integration
 │   ├── db.js               # Neon Postgres client
 │   └── redis.js            # Upstash Redis session cache (REST)
@@ -86,6 +91,11 @@ pnpm start
 - **Session caching:** Upstash Redis (REST) stores lead data per call with a 24 h TTL
 - **External databases:** Neon Postgres is remote (connection string in env), not self-hosted
 - **Stateless app layer:** App can be restarted without losing data (Redis is a cache, Postgres is persistent)
+
+- **Every call belongs to one business or is refused.** `resolveBusiness()` decides from Vapi's IDs,
+  never from what the caller says. Calendar functions require a business; do not add a default.
+- **Client settings live in the database, never in this public repo.** Files go in `clients/` (ignored).
+- **Do not make the assistant claim more than was confirmed.** Stored, alerted and booked are separate.
 
 ## Environment Variables
 

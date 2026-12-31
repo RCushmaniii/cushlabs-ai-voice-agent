@@ -6,6 +6,8 @@ Sentry.init({
   dsn: process.env.SENTRY_DSN,
   environment: process.env.NODE_ENV || "development",
   tracesSampleRate: 0.2,
+  // Webhook bodies hold callers' names, numbers and transcripts.
+  dataCollection: { httpBodies: [] },
 });
 
 const express = require("express");
@@ -374,4 +376,6 @@ app.listen(PORT, async () => {
   console.log(`Webhook URL: http://localhost:${PORT}/api/webhook`);
   console.log(`Frontend: http://localhost:${PORT}`);
   await initDb();
+  // Finish anything a restart interrupted.
+  require("./services/recovery").schedule();
 });

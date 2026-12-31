@@ -40,6 +40,7 @@ async function request(method, path, body) {
 
 module.exports = {
   createCall: (body) => request("POST", "/call", body),
+  listCalls: (limit) => request("GET", `/call?limit=${limit}`),
   getCall: (id) => request("GET", `/call/${id}`),
   getAssistant: (id) => request("GET", `/assistant/${id}`),
   listAssistants: () => request("GET", "/assistant?limit=100"),
