@@ -22,12 +22,6 @@ for it. Verified against this codebase and the live box on arrival.
       from `services/web-assistants.js`. _Blocks:_ showing those demos as booking demos.
       _Closes when:_ one call per persona and language books at the hour the caller was told.
 
-- [ ] **An alert email can be dropped without an error.** Formspree accepted a sample with an
-      `example.com` address and it never arrived; a second with a real address did. Spam filtering is
-      the likely cause, not confirmed. _Blocks:_ hearing about a failed booking when the caller's
-      address was misheard. _Closes when:_ the Formspree spam list is read, or alerts go by a sender
-      that reports delivery.
-
 - [ ] **Booking works for one business only: CushLabs.** `services/calendar.js` hard-codes one
       Google calendar, one time zone, 9 to 5 hours, a 30-minute visit and one event title, for every
       assistant. `routes/webhook.js` uses the assistant ID as a label only, so a call from an
@@ -40,6 +34,10 @@ for it. Verified against this codebase and the live box on arrival.
       first client are in `docs/CLIENT-DELIVERY.md`.
 
 ---
+
+_Closed 2026-12-31: alerts and contact messages go through Resend, which refuses with an error, and every
+refusal is reported to Sentry (#101, deployed as `cd79fd7`). A call alert sent by the live container and a
+message sent through the live contact page both reached Robert's inbox, not spam._
 
 _Closed 2026-12-30: the four call pages load `@vapi-ai/web` 3.1.1 (daily-js 0.94.0), PR #96, deployed
 as `418d441`. A real call on each live page connected, heard a spoken question, answered it and hung up,
@@ -109,6 +107,8 @@ suite was independently confirmed at 37/37 first._
   Google accepts our event IDs. A lead from the same call was saved in Neon and its email arrived.
 - One short call on each of `/medspa`, `/nyc-coaching`, `/trades` and `/roofing` connected and ended cleanly.
 - The sample call's homeowner was re-recorded with Cartesia's "Daniel". Mike's side was not altered.
+- Formspree replaced by Resend for call alerts and the contact page (#101). The old contact endpoint saved
+  messages without emailing anyone and answered "ok" even when saving failed.
 - Vapi cost for the day: $0.56, the voice recording included.
 
 ### Decisions Made
@@ -119,8 +119,6 @@ suite was independently confirmed at 37/37 first._
 
 ### Immediate Next Steps
 
-- [ ] Move `services/notify.js` to Resend. cushlabs.ai has Resend's DNS records; the container has no
-      Resend key. This replaces the Formspree decision of 2026-12-30.
 - [ ] Put Robert's photo on `/roofing` in place of the drawing.
 
 ### Notes
