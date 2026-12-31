@@ -35,7 +35,7 @@ const FACTS = {
 - Nunca digas cuántos años de experiencia o de trayectoria tiene Robert.`,
 };
 
-const booking = (lang, { check, book }) =>
+const rules = (lang, { check, book }) =>
   lang === "es"
     ? `CÓMO AGENDAR (estas reglas mandan sobre cualquier otra indicación sobre citas). Hoy es ${TODAY}.
 1. Pregunta en qué ciudad o zona horaria está la persona, si todavía no lo sabes. "Hora del centro" en México es America/Mexico_City; en Estados Unidos es America/Chicago. Si no está claro, pregunta el país.
@@ -65,6 +65,12 @@ SPELLED EMAIL ADDRESSES
 - Read the address back one character at a time, saying "the letter O" or "the number zero", and count repeated letters. If it is long or unusual, ask them to spell it with words, as in "O for Oscar".
 - Send the tool exactly what the caller confirmed.
 - If it is still unclear after two tries, do not guess: take a phone number, call save_lead and say Robert will confirm the time.`;
+
+// The web pages show a box for typing an email during the call.
+const TYPED = {
+  en: "THE EMAIL BOX: the caller's screen has a box for typing their email. When you need the address, ask them to type it there; let them say it aloud only if they cannot. A message starting \"TYPED EMAIL:\" holds what they typed. It is exact: use it as written, do not spell it back, and continue.",
+  es: "LA CASILLA DE CORREO: en la pantalla de la persona hay una casilla para escribir su correo. Cuando necesites la dirección, pide que la escriba ahí; que la dicte solo si no puede. Un mensaje que empieza con \"TYPED EMAIL:\" trae lo que escribió. Es exacto: úsalo tal cual, no lo deletrees y continúa.",
+};
 
 const DEMO_NOTE = {
   en: "This business is a fictitious demonstration built by CushLabs. A booking is real and goes on Robert's calendar, so before booking say the invitation will come from CushLabs.",
@@ -231,6 +237,7 @@ const WEB_ASSISTANTS = {
   VAPI_ASSISTANT_ID_TRADES_ES: { lang: "es", demo: true, ...APPOINTMENTS },
   VAPI_ASSISTANT_ID_REALESTATE: {
     lang: "en",
+    emailBox: false, // reached by phone, so there is no screen
     demo: true,
     tools: ["check_tour_availability", "book_tour", "cancel_booking"],
     names: { check: "check_tour_availability", book: "book_tour" },
@@ -245,7 +252,8 @@ function buildModel(liveModel, config) {
   const base = config.prompt || current?.split(MARKER)[0];
   if (!base) throw new Error("Assistant has no prompt to build on");
 
-  const sections = [booking(config.lang, config.names), FACTS[config.lang]];
+  const sections = [rules(config.lang, config.names), FACTS[config.lang]];
+  if (config.emailBox !== false) sections.push(TYPED[config.lang]);
   if (config.demo) sections.push(DEMO_NOTE[config.lang]);
 
   const managed = config.tools.map((name) => TOOLS[name] || TOUR_TOOLS[name]);
