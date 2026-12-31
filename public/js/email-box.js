@@ -81,7 +81,7 @@ export function attachEmailBox(vapi) {
     }
     vapi.send({
       type: "add-message",
-      message: { role: "system", content: `TYPED EMAIL: ${email}` },
+      message: { role: "user", content: `TYPED EMAIL: ${email}` },
       triggerResponseEnabled: true,
     });
     note.textContent = text.sent;
