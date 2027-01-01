@@ -3,6 +3,11 @@
  *  - the sample call, where the office's note fills in as the homeowner speaks
  *  - the live demo with Mike: pick a request, talk, then see what he wrote down
  */
+import { buildNote, noteOutcome } from "/js/call-note.js";
+
+// Ad blockers can refuse this file, and the page has to work without it.
+let track = () => {};
+import("/js/steps.js").then((steps) => (track = steps.track)).catch(() => {});
 
 const $ = (id) => document.getElementById(id);
 const clock = (s) =>
@@ -70,6 +75,12 @@ function showPlaying() {
   );
 }
 
+let samplePlayed = false;
+audio.addEventListener("playing", () => {
+  if (!samplePlayed) track("sample_played");
+  samplePlayed = true;
+});
+
 const playSample = () =>
   audio.play().catch(() => {
     $("caption").textContent =
@@ -113,14 +124,23 @@ function show(step) {
 }
 
 for (const option of document.querySelectorAll('input[name="need"]')) {
-  option.addEventListener("change", () => {
-    $("opener").textContent = `“${option.value}”`;
-  });
+  option.addEventListener("change", showOpener);
 }
+
+const chosen = () => document.querySelector('input[name="need"]:checked');
+
+function showOpener() {
+  const { value, lang, dataset } = chosen();
+  $("opener").textContent = `“${value}”`;
+  $("opener").lang = lang || "en";
+  $("openerHint").textContent =
+    dataset.hint || "Open with that, or use your own words.";
+}
+showOpener(); // a reloaded page can remember another choice
 
 let turns = []; // [{ role, text }], finished sentences only
 let partial = null; // the sentence being spoken now
-let notes = {}; // what Mike filed: { save_lead, book_appointment, ... }
+let filed = []; // what Mike asked our server to do, in order
 let answers = {}; // what our server said about each, by tool call id
 let timer = null;
 
@@ -158,7 +178,9 @@ function fileNotes(message) {
     const { name, arguments: given } = call.function || call;
     try {
       const details = typeof given === "string" ? JSON.parse(given) : given;
-      notes[name] = { id: call.id, ...details };
+      // The same request can be reported more than once.
+      if (!filed.some((earlier) => earlier.id === call.id))
+        filed.push({ id: call.id, name, details: details || {} });
     } catch {
       // Unreadable details are left out of the note.
     }
@@ -178,81 +200,16 @@ function readAnswers(message) {
   }
 }
 
-function spokenTime(iso, timeZone) {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return iso;
-  const options = {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  };
-  try {
-    return at.toLocaleString("en-US", { ...options, timeZone });
-  } catch {
-    return at.toLocaleString("en-US", options);
-  }
-}
-
-/**
- * The note for the finished call, built from what Mike filed.
- * It says "booked" only when our server confirmed the booking.
- */
-function buildNote() {
-  const { save_lead: lead, book_appointment: booking } = notes;
-  const cancelled = /^The booking is cancelled/.test(
-    answers[notes.cancel_booking?.id] || "",
-  );
-  const booked = /^The appointment is booked for/.test(
-    answers[booking?.id] || "",
-  );
-  // A message filed after a booking failed is the better record.
-  if (booking && !cancelled && (booked || !lead)) {
-    return {
-      status: booked ? "Booked" : "Time requested",
-      rows: [
-        ["Caller", booking.caller_name],
-        ["Contact", booking.caller_email],
-        [
-          booked ? "Booked for" : "Asked for",
-          spokenTime(booking.date_time, booking.timezone),
-        ],
-        ["Request", booking.notes],
-      ],
-      next: booked
-        ? "Nothing. It's on the calendar."
-        : "Call back to confirm the time",
-      small: booked
-        ? "Mike's demo uses Robert's real calendar, so this is a real call with Robert. Cancel it from the invitation if you were only testing."
-        : "The page didn't get a confirmation, so the note doesn't claim one.",
-    };
-  }
-  if (lead) {
-    return {
-      status: "Callback needed",
-      rows: [
-        ["Caller", lead.caller_name],
-        ["Contact", lead.contact_info],
-        ["Request", lead.interest],
-      ],
-      next: "Call the homeowner back",
-      small: "No appointment was booked, so the note doesn't claim one.",
-    };
-  }
-  return null;
-}
-
 function showResult() {
-  const note = buildNote();
+  const note = buildNote(filed, answers);
+  track("call_finished", noteOutcome(note));
   $("result").classList.toggle("empty", !note);
   $("resultTitle").textContent = note
     ? "Here’s what your office would get"
     : "Mike didn’t write anything down";
   $("resultLead").textContent = note
     ? "Mike wrote this during your call."
-    : "He files a note once a caller leaves a name and a way to reach them. Try again and ask him to have someone call you.";
+    : "He writes a note once a caller books a visit or leaves a name and number. Try again and ask him to have someone call you.";
   if (note) {
     $("resultStatus").textContent = note.status;
     $("resultRows").replaceChildren(
@@ -292,33 +249,37 @@ function finish() {
   startButton.disabled = false;
   startNote.textContent = "Free to try. No sign-up.";
   if (turns.some((turn) => turn.role === "user")) showResult();
-  else
+  else {
+    track("call_finished", "not-heard");
     backToStart("Call ended. Mike didn't hear you, so check your microphone.");
+  }
 }
 
 try {
-  const [{ default: VapiModule }, { attachEmailBox }, config] =
-    await Promise.all([
-      import("https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm"),
-      import("/js/email-box.js"),
-      fetch("/api/config?service=trades&lang=en").then((r) => {
-        if (!r.ok) throw new Error(`config ${r.status}`);
-        return r.json();
-      }),
-    ]);
+  /** Mike is two assistants, one for each language. */
+  const assistant = (lang) =>
+    fetch(`/api/config?service=trades&lang=${lang}`).then((r) => {
+      if (!r.ok) throw new Error(`config ${r.status}`);
+      return r.json();
+    });
+  const [{ default: VapiModule }, english, spanish] = await Promise.all([
+    import("https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm"),
+    assistant("en"),
+    assistant("es").catch(() => null), // the English call still works
+  ]);
   const Vapi = VapiModule.default || VapiModule;
-  const vapi = new Vapi(config.publicKey);
-  attachEmailBox(vapi);
+  const vapi = new Vapi(english.publicKey);
 
   vapi.on("call-start", () => {
     turns = [];
     partial = null;
-    notes = {};
+    filed = [];
     answers = {};
     $("liveLines").replaceChildren();
     muteButton.textContent = "Mute";
     muteButton.setAttribute("aria-pressed", "false");
     status.textContent = "Connected. Say hello.";
+    track("call_started", chosen().id);
     const began = Date.now();
     $("elapsed").textContent = "0:00";
     clearInterval(timer);
@@ -349,10 +310,12 @@ try {
     const ended =
       /meeting has ended|ejected/i.test(error?.errorMsg || "") ||
       error?.error?.error?.type === "ejected";
-    if (ended) return finish();
+    // A call that breaks off after Mike wrote something still has a note.
+    if (ended || (timer && filed.length)) return finish();
     console.error("[Roofing] Vapi error:", error);
-    timer = null;
+    track("call_failed");
     backToStart(NOT_CONNECTED);
+    timer = null;
   });
 
   startButton.addEventListener("click", async () => {
@@ -360,9 +323,11 @@ try {
     startButton.disabled = true;
     startNote.textContent = "Connecting...";
     try {
-      await vapi.start(config.assistantId);
+      const { assistantId } = chosen().lang === "es" ? spanish : english;
+      await vapi.start(assistantId);
     } catch (err) {
       console.error("[Roofing] Could not start:", err);
+      track("call_failed");
       backToStart(NOT_CONNECTED);
     }
   });

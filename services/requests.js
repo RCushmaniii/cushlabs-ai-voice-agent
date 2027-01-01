@@ -647,4 +647,4 @@ function takeDetails(ctx, lead, subject, fields) {
   });
 }
 
-module.exports = { book, cancel, takeDetails, hasContact };
+module.exports = { book, cancel, takeDetails, hasContact, hourlyMap };

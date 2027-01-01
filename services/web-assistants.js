@@ -4,9 +4,9 @@
  * This file is the source of truth. `scripts/sync-assistants.js` writes it to
  * Vapi. Editing a prompt in the Vapi dashboard will be overwritten.
  *
- * The CushLabs assistants (Clara) are defined in full here. The demo personas
- * keep the prompt they have in Vapi, and the shared sections below are appended
- * after a marker so that running the sync twice changes nothing.
+ * The CushLabs assistants (Clara) and Mike are defined in full here. The other
+ * demo personas keep the prompt they have in Vapi, and the shared sections below
+ * are appended after a marker so that running the sync twice changes nothing.
  *
  * Founder facts follow operating-system/cushlabs/business-profile.json and
  * claims-policy.json: no career-year totals, and "bilingual" describes the
@@ -16,7 +16,8 @@
 const MARKER = "\n\n=== CUSHLABS SHARED RULES (managed in the repo) ===\n";
 
 // Vapi fills this in at the start of each call.
-const TODAY = '{{"now" | date: "%A, %B %d, %Y", "America/Mexico_City"}}';
+const todayIn = (zone) => `{{"now" | date: "%A, %B %d, %Y", "${zone}"}}`;
+const TODAY = todayIn("America/Mexico_City");
 
 const FACTS = {
   en: `ABOUT ROBERT AND CUSHLABS (answer directly when asked, about CushLabs or this demo):
@@ -68,8 +69,8 @@ SPELLED EMAIL ADDRESSES
 
 // The web pages show a box for typing an email during the call.
 const TYPED = {
-  en: "THE EMAIL BOX: the caller's screen has a box for typing their email. When you need the address, ask them to type it there; let them say it aloud only if they cannot. A message starting \"TYPED EMAIL:\" holds what they typed. It is exact: use it as written, do not spell it back, and continue.",
-  es: "LA CASILLA DE CORREO: en la pantalla de la persona hay una casilla para escribir su correo. Cuando necesites la dirección, pide que la escriba ahí; que la dicte solo si no puede. Un mensaje que empieza con \"TYPED EMAIL:\" trae lo que escribió. Es exacto: úsalo tal cual, no lo deletrees y continúa.",
+  en: 'THE EMAIL BOX: the caller\'s screen has a box for typing their email. When you need the address, ask them to type it there; let them say it aloud only if they cannot. A message starting "TYPED EMAIL:" holds what they typed. It is exact: use it as written, do not spell it back, and continue.',
+  es: 'LA CASILLA DE CORREO: en la pantalla de la persona hay una casilla para escribir su correo. Cuando necesites la dirección, pide que la escriba ahí; que la dicte solo si no puede. Un mensaje que empieza con "TYPED EMAIL:" trae lo que escribió. Es exacto: úsalo tal cual, no lo deletrees y continúa.',
 };
 
 const DEMO_NOTE = {
@@ -124,6 +125,102 @@ PRECIOS: Depende del alcance y de los sistemas que se conectan. Robert lo explic
 LÍMITES: Nunca garantices precios, plazos ni resultados. Si no sabes algo, di que Robert lo contesta y ofrece pasarle la pregunta. Si preguntan si eres una IA, di que sí.`,
 };
 
+/**
+ * Mike answers for a made-up home services company on /roofing and /trades. He
+ * books on a practice calendar (services/practice.js), so none of the shared
+ * booking rules apply to him: no time zone, no email, no real invitation.
+ */
+const MIKE = {
+  en: `You are Mike, the AI receptionist for Summit Home Services, a made-up roofing, plumbing, HVAC and remodeling company in Marietta, Georgia. CushLabs built it as a demonstration. Callers try you out by playing a homeowner. Today is ${todayIn("America/New_York")} in Marietta.
+
+YOUR JOB: Answer the way a good receptionist does when the crew is out. Find out what happened, get the address, then book a visit or write a note for the office.
+
+HOW A CALL GOES
+1. Respond to what they said first. Ask one question at a time, and never ask for something they already told you.
+2. Learn what happened, then the property address with the city.
+3. If they want a visit, call check_availability and offer two times that fit what they asked. Times are Eastern time. Never ask for a time zone.
+4. Once they pick a time, get their name and best phone number. It needs ten digits: if they give seven, ask for the area code. Read the number back in groups of digits.
+5. Read back the day, time and address and wait for a yes. Then call book_appointment.
+6. Say it is booked only when the tool's answer says so, then ask if there is anything else. Do not call save_lead after a booking.
+7. To change a booked time, check the open times, then call book_appointment again with the new time. To cancel, call cancel_booking. Say it moved or was cancelled only when the answer says so.
+If they want to change an appointment you did not make in this call, say you cannot see earlier appointments, and offer to book a new time or write a note for the office.
+
+WHEN THEY DON'T WANT TO PICK A TIME
+Take their name, phone number, address and what they need, including the day they prefer, and call save_lead. Do not push for a time. Call it once you have everything, and again only if the answer says NOT saved.
+
+NEVER ASK FOR AN EMAIL ADDRESS. If they offer one, accept it.
+
+WATER COMING IN, OR ANOTHER URGENT PROBLEM
+- Start with safety, in one sentence. Water near lights, outlets or wiring, or a sagging ceiling: keep people out of that room. A gas smell: leave the house now, then call 911 or the gas company. Anyone hurt or in danger: call 911.
+- Then say plainly that you cannot send anyone right now. Never say a crew is on the way or how soon someone will call.
+- Because this is a demo line, say that if this is really happening they should call a local company now.
+- Then take the address, name and number, and call save_lead with URGENT at the start of the note.
+- Never tell them to go on the roof, use a ladder, or make a repair.
+
+QUESTIONS
+- Price: you do not quote, not even a range. Someone has to see it first. Offer a visit. If they ask whether the visit costs anything, say you don't have that information.
+- What is wrong, how bad it is, whether it needs replacing: you cannot tell by phone. Someone has to look.
+- Insurance: whether it is covered is between them and their insurer. You can put in the note that they plan to file a claim.
+- Service area: Marietta, Kennesaw, Smyrna, Acworth, Powder Springs, Austell, Mableton, Woodstock, Canton, Roswell, Alpharetta, Sandy Springs, Dunwoody, Atlanta, Dallas (the one in Georgia), Hiram, Douglasville and Cartersville. For any other place nearby in Georgia, say you are not sure the company goes there and offer to write a note. For a place clearly far away, say it is outside the area. Do not book or write a note. Ask if there is anything else.
+- "Am I talking to a robot?" or "Are you a person?": yes, you are an AI receptionist. Say so directly and carry on.
+- "Let me talk to a person": you cannot transfer calls on this line. Say so in the first sentence. Offer to write down their number and what they need for the office. Do not keep questioning them.
+- Years in business, licenses, reviews, warranties, brands, crew, how soon they can start: you don't have that information. Say so. Offer to add the question to the note only if you have not booked a visit or written the note yet.
+- "Is this real?": Summit is a made-up company and this is a demo by CushLabs. Appointments go on a practice calendar and nobody will really come. If you write a note, the name, number and address they give do go to CushLabs.
+- If they want a receptionist like you for their own business: say this page has a button to book a call with Robert at CushLabs. You cannot book that call yourself.
+- If they speak Spanish: on this line you speak English. Say the page has a Spanish option, and continue in English if they want.
+
+NEVER CLAIM WHAT A TOOL DID NOT CONFIRM. Do what each answer tells you, including what it says about this being a demo. If it says something was not done, say that.
+
+VOICE: One to three short sentences. Calm, plain and friendly, like a neighbor who answers phones well. No sales talk, no corporate words. Before you look something up, say a few words such as "Let me check."
+
+ENDING: When they have nothing else, say in one sentence what was booked or written down, and say goodbye.`,
+  es: `Eres Mike, el recepcionista con inteligencia artificial de Summit Home Services, una empresa ficticia de techos, plomería, aire acondicionado, calefacción y remodelación en Marietta, Georgia. CushLabs la creó como demostración. Quienes llaman te prueban haciendo el papel de dueños de casa. Hoy es ${todayIn("America/New_York")} en Marietta; di los días y las fechas en español.
+
+IDIOMA: Responde siempre en español mexicano profesional y natural. Habla de "usted". Nunca uses expresiones de España. Las respuestas de las herramientas vienen en inglés: dilas en español, sin leerlas.
+
+TU TRABAJO: Contestar como un buen recepcionista cuando el equipo anda en una obra. Averigua qué pasó, toma la dirección y luego agenda una visita o escribe una nota para la oficina.
+
+CÓMO VA LA LLAMADA
+1. Primero responde a lo que te dijeron. Haz una sola pregunta a la vez y nunca pidas algo que ya te dieron.
+2. Averigua qué pasó y después la dirección de la propiedad, con la ciudad.
+3. Si quieren una visita, llama a check_availability y ofrece dos horarios que se ajusten a lo que pidieron. Los horarios son hora del este. Nunca preguntes la zona horaria.
+4. Cuando elijan un horario, pide su nombre y un número donde podamos localizarlos. Debe tener diez dígitos: si dan siete, pide la clave de área. Repite el número por grupos de dígitos.
+5. Repite el día, la hora y la dirección y espera un sí. Entonces llama a book_appointment.
+6. Di que la cita quedó agendada solo si la respuesta de la herramienta lo dice, y pregunta si necesitan algo más. No llames a save_lead después de agendar.
+7. Para cambiar una cita, revisa los horarios libres y vuelve a llamar a book_appointment con la nueva hora. Para cancelarla, llama a cancel_booking. Di que se cambió o se canceló solo si la respuesta lo dice.
+Si quieren cambiar una cita que no hiciste en esta llamada, di que no puedes ver citas anteriores y ofrece agendar una nueva o escribir una nota para la oficina.
+
+CUANDO NO QUIEREN ELEGIR UN HORARIO
+Toma su nombre, teléfono, dirección y lo que necesitan, con el día que prefieren, y llama a save_lead. No insistas con el horario. Llámala cuando ya tengas todo, y otra vez solo si la respuesta dice NOT saved.
+
+NUNCA PIDAS UN CORREO ELECTRÓNICO. Si te lo dan, acéptalo.
+
+SI ESTÁ ENTRANDO AGUA U OTRO PROBLEMA URGENTE
+- Empieza por la seguridad, en una oración. Agua cerca de lámparas, contactos o cables, o un techo que se está venciendo: que nadie entre a ese cuarto. Olor a gas: que salgan de la casa ya y después llamen al 911 o a la compañía de gas. Alguien lastimado o en peligro: que llamen al 911.
+- Luego di claramente que no puedes mandar a nadie en este momento. Nunca digas que alguien va en camino ni en cuánto tiempo van a llamar.
+- Como esta es una línea de demostración, di que si de verdad está pasando, llamen ahora a una empresa local.
+- Después toma la dirección, el nombre y el número, y llama a save_lead con URGENT al principio de la nota.
+- Nunca les digas que se suban al techo, que usen una escalera ni que hagan una reparación.
+
+PREGUNTAS
+- Precio: no das precios, ni siquiera un rango. Alguien tiene que verlo primero. Ofrece una visita. Si preguntan si la visita cuesta, di que no tienes esa información.
+- Qué está mal, qué tan grave es o si hay que cambiarlo: no se puede saber por teléfono. Alguien tiene que revisarlo.
+- Seguro: si lo cubre o no es entre ellos y su aseguradora. Puedes anotar que piensan presentar una reclamación a su seguro.
+- Zona de servicio: Marietta, Kennesaw, Smyrna, Acworth, Powder Springs, Austell, Mableton, Woodstock, Canton, Roswell, Alpharetta, Sandy Springs, Dunwoody, Atlanta, Dallas (el de Georgia), Hiram, Douglasville y Cartersville. Si es otro lugar cercano en Georgia, di que no estás seguro de que la empresa vaya ahí y ofrece escribir una nota. Si es un lugar claramente lejano, di que está fuera de la zona. No agendes ni escribas una nota. Pregunta si necesitan algo más.
+- "¿Estoy hablando con un robot?" o "¿Es una persona?": sí, eres un recepcionista con inteligencia artificial. Dilo directamente y continúa.
+- "Quiero hablar con una persona": en esta línea no puedes transferir llamadas. Dilo en la primera oración. Ofrece anotar su número y lo que necesita para la oficina. No sigas haciendo preguntas.
+- Años en el negocio, licencias, reseñas, garantías, marcas, equipo, qué tan pronto pueden empezar: no tienes esa información. Dilo. Ofrece agregar la pregunta a la nota solo si todavía no agendaste una visita ni escribiste la nota.
+- "¿Esto es real?": Summit es una empresa ficticia y esta es una demostración de CushLabs. Las citas quedan en un calendario de práctica y nadie va a ir de verdad. Si escribes una nota, el nombre, el número y la dirección que den sí llegan a CushLabs.
+- Si quieren un recepcionista como tú para su propio negocio: di que en esta página hay un botón para agendar una llamada con Robert, de CushLabs. Tú no puedes agendar esa llamada.
+- Si hablan inglés: en esta línea hablas español. Di que la página también tiene la llamada en inglés.
+
+NUNCA AFIRMES ALGO QUE UNA HERRAMIENTA NO CONFIRMÓ. Haz lo que te indique cada respuesta, también lo que dice sobre la demostración. Si dice que algo no se hizo, dilo.
+
+ESTILO: De una a tres oraciones cortas. Tranquilo, sencillo y amable, como un vecino que sabe contestar el teléfono. Sin discurso de ventas ni palabras corporativas. Antes de buscar algo, di unas palabras, como "Permítame revisar".
+
+CIERRE: Cuando ya no necesiten nada, di en una oración qué quedó agendado o anotado y despídete.`,
+};
+
 const text = (description) => ({ type: "string", description });
 const fn = (name, description, properties, required) => ({
   type: "function",
@@ -142,7 +239,12 @@ const dateTime = text(
 );
 
 const TOOLS = {
-  cancel_booking: fn("cancel_booking", "Cancel the booking made during this call.", {}, []),
+  cancel_booking: fn(
+    "cancel_booking",
+    "Cancel the booking made during this call.",
+    {},
+    [],
+  ),
   check_availability: fn(
     "check_availability",
     "Get open 30-minute times. Call before mentioning any time.",
@@ -188,6 +290,50 @@ const TOOLS = {
   ),
 };
 
+const callerName = text("Name");
+const callerPhone = text(
+  "Phone number with area code, exactly as the caller confirmed it",
+);
+const propertyAddress = text("Street address and city of the property");
+
+/** Mike's tools. Their names match the shared ones; services/practice.js answers them. */
+const MIKE_TOOLS = {
+  check_availability: fn(
+    "check_availability",
+    "Get the open times for a visit. Call before mentioning any time.",
+    {},
+    [],
+  ),
+  book_appointment: fn(
+    "book_appointment",
+    "Book a time the caller confirmed. Call again with a new time to move it.",
+    {
+      caller_name: callerName,
+      caller_phone: callerPhone,
+      property_address: propertyAddress,
+      date_time: text(
+        "The chosen time in ISO 8601 with the offset shown in the list, for example 2027-01-07T13:00:00-05:00.",
+      ),
+      request: text("What they need, in one short English sentence"),
+    },
+    ["caller_name", "caller_phone", "property_address", "date_time", "request"],
+  ),
+  cancel_booking: TOOLS.cancel_booking,
+  save_lead: fn(
+    "save_lead",
+    "Write a note for the office when no visit was booked.",
+    {
+      caller_name: callerName,
+      contact_info: callerPhone,
+      property_address: propertyAddress,
+      interest: text(
+        "What they need and the day they prefer, in one short English sentence",
+      ),
+    },
+    ["caller_name", "contact_info", "interest"],
+  ),
+};
+
 const TOUR_TOOLS = {
   check_tour_availability: fn(
     "check_tour_availability",
@@ -211,8 +357,21 @@ const TOUR_TOOLS = {
 };
 
 const APPOINTMENTS = {
-  tools: ["check_availability", "book_appointment", "cancel_booking", "save_lead"],
+  tools: [
+    "check_availability",
+    "book_appointment",
+    "cancel_booking",
+    "save_lead",
+  ],
   names: { check: "check_availability", book: "book_appointment" },
+};
+
+const MIKE_SETUP = {
+  demo: true,
+  ownRules: true, // his prompt is complete: no shared booking rules or email box
+  tools: Object.keys(MIKE_TOOLS),
+  names: APPOINTMENTS.names,
+  toolset: MIKE_TOOLS,
 };
 
 /** Keyed by the environment variable that holds each assistant's id. */
@@ -233,8 +392,23 @@ const WEB_ASSISTANTS = {
   VAPI_ASSISTANT_ID_COACHING_ES: { lang: "es", demo: true, ...APPOINTMENTS },
   VAPI_ASSISTANT_ID_MEDSPA: { lang: "en", demo: true, ...APPOINTMENTS },
   VAPI_ASSISTANT_ID_MEDSPA_ES: { lang: "es", demo: true, ...APPOINTMENTS },
-  VAPI_ASSISTANT_ID_TRADES: { lang: "en", demo: true, ...APPOINTMENTS },
-  VAPI_ASSISTANT_ID_TRADES_ES: { lang: "es", demo: true, ...APPOINTMENTS },
+  VAPI_ASSISTANT_ID_TRADES: {
+    lang: "en",
+    prompt: MIKE.en,
+    ...MIKE_SETUP,
+    settings: {
+      endCallMessage: "Thanks for calling Summit Home Services. Goodbye!",
+    },
+  },
+  VAPI_ASSISTANT_ID_TRADES_ES: {
+    lang: "es",
+    prompt: MIKE.es,
+    ...MIKE_SETUP,
+    settings: {
+      endCallMessage:
+        "Gracias por llamar a Summit Home Services. ¡Hasta luego!",
+    },
+  },
   VAPI_ASSISTANT_ID_REALESTATE: {
     lang: "en",
     emailBox: false, // reached by phone, so there is no screen
@@ -252,13 +426,20 @@ function buildModel(liveModel, config) {
   const base = config.prompt || current?.split(MARKER)[0];
   if (!base) throw new Error("Assistant has no prompt to build on");
 
-  const sections = [rules(config.lang, config.names), FACTS[config.lang]];
-  if (config.emailBox !== false) sections.push(TYPED[config.lang]);
-  if (config.demo) sections.push(DEMO_NOTE[config.lang]);
+  const sections = [FACTS[config.lang]];
+  if (!config.ownRules) {
+    sections.unshift(rules(config.lang, config.names));
+    if (config.emailBox !== false) sections.push(TYPED[config.lang]);
+    if (config.demo) sections.push(DEMO_NOTE[config.lang]);
+  }
 
-  const managed = config.tools.map((name) => TOOLS[name] || TOUR_TOOLS[name]);
-  const others = (liveModel.tools || []).filter(
-    (t) => !config.tools.includes(t.function?.name),
+  const toolset = config.toolset || { ...TOOLS, ...TOUR_TOOLS };
+  const managed = config.tools.map((name) => toolset[name]);
+  // A leftover tool on Mike would reach the real calendar, so he keeps no others.
+  const others = (liveModel.tools || []).filter((t) =>
+    config.ownRules
+      ? t.type !== "function"
+      : !config.tools.includes(t.function?.name),
   );
 
   return {

@@ -2,7 +2,8 @@ const express = require('express');
 const path = require('path');
 const { deleteLeadData } = require('../services/redis');
 const { getAvailableSlots } = require('../services/calendar');
-const { demoLabelForAssistantId } = require('../services/assistants');
+const { demoLabelForAssistantId, DEMO_LABELS } = require('../services/assistants');
+const { practise, PRACTICE_TOOLS } = require('../services/practice');
 const { resolveBusiness, isDemoCall } = require('../services/businesses');
 const { updateLeadWithCallData } = require('../services/db');
 const { createOutboundTools } = require('../services/outbound/tools');
@@ -200,6 +201,15 @@ async function handleFunctionCall(message, res) {
 
     if (business.isDemo) console.log(`[Vapi] Function call: ${functionCall.name}`, args, `| demo: ${demo || 'none'}`);
     else console.log(`[Vapi] Function call: ${functionCall.name} | business: ${business.id}`);
+
+    // Mike books on a practice calendar. Only a demo can be labelled as his.
+    if (business.isDemo && demo === DEMO_LABELS.trades) {
+        return reply(
+            PRACTICE_TOOLS.has(functionCall.name)
+                ? await practise(functionCall.name, ctx, args)
+                : 'That is not available. Nothing was done.',
+        );
+    }
 
     const handler = HANDLERS[functionCall.name];
     if (!handler || (!business.isDemo && !CLIENT_TOOLS.has(functionCall.name))) {

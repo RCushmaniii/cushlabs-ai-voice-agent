@@ -220,6 +220,13 @@ const contactLimiter = perIpLimiter({
 // Contact form endpoint
 app.use("/api/contact", contactLimiter, require("./routes/contact"));
 
+// Steps visitors take on the roofing and booking pages.
+app.use(
+  "/api/event",
+  perIpLimiter({ name: "event", windowSec: 60, max: 30 }),
+  require("./routes/events"),
+);
+
 // --- Outbound Call Endpoint (Real Estate) ---
 // This endpoint SPENDS MONEY: it places a Twilio PSTN call through Vapi, which
 // bills telephony + LLM + TTS per call. Two layers guard it:

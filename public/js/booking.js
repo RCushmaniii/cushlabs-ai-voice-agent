@@ -31,7 +31,8 @@ const TEXT = {
     email: "Check your email address. The invitation goes there.",
     time: "Pick a day and a time first.",
     human:
-      "We're still checking that you're human. Wait a moment, then confirm again.",
+      "We're still checking that you're human. Wait a moment, then try again.",
+    tick: "Check the box above to show you're human, then try again.",
     blocked:
       "The security check didn't load, so this page can't book the call.",
     taken: "Someone just booked that time. Pick another one.",
@@ -41,7 +42,7 @@ const TEXT = {
       "We can't tell if the call was booked. Check your email for an invitation before you try again.",
     whatsapp: "Message Robert on WhatsApp",
     sending: "Booking...",
-    confirm: "Confirm Appointment",
+    confirm: "Book the call",
   },
   es: {
     loading: "Cargando horarios...",
@@ -53,7 +54,8 @@ const TEXT = {
     email: "Revisa tu correo. Ahí te llega la invitación.",
     time: "Primero elige un día y una hora.",
     human:
-      "Seguimos verificando que eres una persona. Espera un momento y confirma otra vez.",
+      "Seguimos verificando que eres una persona. Espera un momento e intenta otra vez.",
+    tick: "Marca la casilla de arriba para confirmar que eres una persona e intenta otra vez.",
     blocked:
       "No se cargó la verificación de seguridad y esta página no puede agendar la llamada.",
     taken: "Alguien acaba de reservar ese horario. Elige otro.",
@@ -63,10 +65,20 @@ const TEXT = {
       "No sabemos si la llamada quedó agendada. Revisa si te llegó una invitación por correo antes de intentar de nuevo.",
     whatsapp: "Escríbele a Robert por WhatsApp",
     sending: "Agendando...",
-    confirm: "Confirmar cita",
+    confirm: "Agendar la llamada",
   },
 };
 const say = (key) => TEXT[lang()][key];
+
+// Ad blockers can refuse this file, and booking has to work without it.
+let track = () => {};
+import("/js/steps.js")
+  .then((steps) => {
+    track = steps.track;
+    const from = new URLSearchParams(location.search).get("from");
+    track("consultation_opened", from === "roofing" ? "roofing" : "other");
+  })
+  .catch(() => {});
 
 const today = new Date();
 let day = dayKey(today);
@@ -97,19 +109,24 @@ function showStep(step) {
   $("schedule").scrollIntoView({ block: "start" });
 }
 
+function whatsappLink() {
+  const link = document.createElement("a");
+  link.href = WHATSAPP;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = say("whatsapp");
+  return link;
+}
+
 /** An error stays until the next try; `contact` adds another way to reach Robert. */
-function showError(message, { contact = false } = {}) {
+let error = null; // what the form is saying now, as [key, options]
+
+function showError(key, { contact = false } = {}) {
+  error = key && [key, { contact }];
   const box = $("formError");
-  box.textContent = message;
-  if (contact) {
-    const link = document.createElement("a");
-    link.href = WHATSAPP;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = say("whatsapp");
-    box.append(" ", link);
-  }
-  box.classList.toggle("visible", Boolean(message));
+  box.textContent = key ? say(key) : "";
+  if (contact) box.append(" ", whatsappLink());
+  box.classList.toggle("visible", Boolean(key));
 }
 
 /* ---------- Calendar ---------- */
@@ -206,16 +223,23 @@ function pickDay(key) {
 
 /* ---------- Times ---------- */
 
-function slotMessage(text, retry) {
+let message = null; // what stands where the times would be: loading, none, unavailable
+
+function slotMessage(key) {
+  message = key;
   const note = document.createElement("p");
   note.className = "slots-note";
-  note.textContent = text;
-  if (retry) {
+  note.textContent = say(key);
+  if (key === "unavailable") {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = say("retry");
-    button.addEventListener("click", loadSlots);
-    note.append(" ", button);
+    button.addEventListener("click", async () => {
+      await loadSlots();
+      // The button that had the focus is gone.
+      $("timeSlots").querySelector("button")?.focus();
+    });
+    note.append(" ", button, " ", whatsappLink());
   }
   $("timeSlots").replaceChildren(note);
 }
@@ -223,7 +247,7 @@ function slotMessage(text, retry) {
 async function loadSlots() {
   const asked = day;
   slots = [];
-  slotMessage(say("loading"));
+  slotMessage("loading");
   try {
     const response = await fetch(`${API}/slots/${asked}`);
     const answer = await response.json();
@@ -234,12 +258,13 @@ async function loadSlots() {
   } catch (error) {
     if (asked !== day) return;
     console.error("[Booking] Could not load times:", error);
-    slotMessage(say("unavailable"), true);
+    slotMessage("unavailable");
   }
 }
 
 function drawSlots() {
-  if (!slots.length) return slotMessage(say("none"));
+  if (!slots.length) return slotMessage("none");
+  message = null;
   $("timeSlots").replaceChildren(
     ...slots.map((slot) => {
       const button = document.createElement("button");
@@ -252,7 +277,8 @@ function drawSlots() {
         drawSlots();
         drawChosen();
         $("slotError").textContent = "";
-        showError("");
+        showError(null);
+        track("time_chosen");
         showStep(2);
       });
       return button;
@@ -264,11 +290,18 @@ function drawChosen() {
   if (time) $("chosenTime").textContent = slotSentence(day, time, zone, lang());
 }
 
+function drawSummary() {
+  if (!time) return;
+  $("summaryDatetime").textContent = slotSentence(day, time, zone, lang());
+  $("summaryTimezone").textContent = zoneName(day, zone, lang());
+}
+
 /* ---------- Human check ---------- */
 
 let widget = null;
 let humanProof = "";
 let checkFailed = false;
+let mustTick = false; // the visitor has a box to tick before we can go on
 
 function startHumanCheck(tries = 0) {
   if (widget !== null) return;
@@ -287,6 +320,12 @@ function startHumanCheck(tries = 0) {
     callback: (proof) => {
       humanProof = proof;
       checkFailed = false;
+      mustTick = false;
+      // Only a message about the check itself is out of date now.
+      if (["human", "tick"].includes(error?.[0])) showError(null);
+    },
+    "before-interactive-callback": () => {
+      mustTick = true;
     },
     "expired-callback": () => {
       humanProof = "";
@@ -321,15 +360,16 @@ async function book() {
     wrong = [email, "email"];
   if (wrong) {
     wrong[0].setAttribute("aria-invalid", "true");
-    showError(say(wrong[1]));
+    showError(wrong[1]);
     return wrong[0].focus();
   }
   if (!humanProof) {
-    return showError(say(checkFailed ? "blocked" : "human"), { contact: true });
+    if (mustTick && !checkFailed) return showError("tick");
+    return showError(checkFailed ? "blocked" : "human", { contact: true });
   }
 
   sending = true;
-  showError("");
+  showError(null);
   const button = $("confirmBooking");
   button.disabled = true;
   button.textContent = say("sending");
@@ -343,6 +383,8 @@ async function book() {
     sending = false;
     button.disabled = false;
     button.textContent = say("confirm");
+    // Disabling it took the focus away.
+    if ($("formError").textContent) button.focus();
   }
 }
 
@@ -371,19 +413,19 @@ async function send({ name, email, phone }) {
   } catch (error) {
     console.error("[Booking] No answer:", error);
     renewHumanCheck();
-    return showError(say("unknown"), { contact: true });
+    return showError("unknown", { contact: true });
   }
 
   // A real booking has an event behind it.
   if (answer.ok && answer.eventId) {
-    $("summaryDatetime").textContent = slotSentence(day, time, zone, lang());
-    $("summaryTimezone").textContent = zoneName(day, zone, lang());
+    drawSummary();
     $("summaryName").textContent = name;
     $("summaryEmail").textContent = email;
     $("summaryPhone").textContent = phone;
     const link = $("summaryMeet");
     link.hidden = !answer.meetLink;
     if (answer.meetLink) link.href = answer.meetLink;
+    track("consultation_booked");
     return showStep(3);
   }
 
@@ -400,10 +442,23 @@ async function send({ name, email, phone }) {
   let reason = "failed";
   if (response.status === 429) reason = "busy";
   else if (response.status >= 500 || answer.ok) reason = "unknown";
-  showError(say(reason), { contact: true });
+  showError(reason, { contact: true });
 }
 
 /* ---------- Start ---------- */
+
+// Everything this script wrote has to be written again in the other language.
+document.addEventListener("cushlabs:language", () => {
+  drawCalendar();
+  drawDay();
+  if (message) slotMessage(message);
+  else drawSlots();
+  drawChosen();
+  drawSummary();
+  if (error) showError(...error);
+  $("slotError").textContent = "";
+  $("confirmBooking").textContent = say(sending ? "sending" : "confirm");
+});
 
 $("prevMonth").addEventListener("click", () =>
   showMonth(new Date(shown.getFullYear(), shown.getMonth() - 1, 1)),
@@ -419,9 +474,14 @@ $("detailsForm").addEventListener("submit", (event) => {
 
 /** Open on the first day with a free time, this month or next. */
 async function start() {
+  $("confirmBooking").textContent = say("confirm");
+  for (const field of [$("bookingName"), $("bookingEmail")])
+    field.addEventListener("input", () =>
+      field.removeAttribute("aria-invalid"),
+    );
   drawCalendar();
   drawDay();
-  slotMessage(say("loading"));
+  slotMessage("loading");
   for (const ahead of [0, 1]) {
     const month = new Date(today.getFullYear(), today.getMonth() + ahead, 1);
     const days = await loadMonth(dayKey(month).slice(0, 7));

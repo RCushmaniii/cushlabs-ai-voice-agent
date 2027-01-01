@@ -1,0 +1,334 @@
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  gap: 2.5rem clamp(2rem, 5vw, 4.5rem);
+  padding-block: clamp(2rem, 5vw, 4rem);
+  align-items: start;
+}
+.top .btn {
+  margin-left: auto;
+}
+h1 {
+  font-size: clamp(2.2rem, 4.4vw, 3.5rem);
+  font-weight: 800;
+}
+.facts {
+  margin-top: 1.6rem;
+  color: var(--ink);
+  font-weight: 500;
+}
+.facts li {
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+#schedule {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+#schedule h2 {
+  font-size: clamp(1.5rem, 2.6vw, 2rem);
+}
+#schedule h2:focus {
+  outline: none;
+}
+#schedule h3 {
+  font-size: 1.12rem;
+}
+#schedule h3::first-letter,
+#chosenTime::first-letter,
+#summaryDatetime::first-letter,
+#summaryTimezone::first-letter {
+  text-transform: uppercase;
+}
+
+.progress {
+  display: flex;
+  gap: 0.6rem;
+  margin-bottom: 1.8rem;
+}
+.step-indicator {
+  flex: 1;
+  border-top: 4px solid var(--line);
+  padding-top: 0.55rem;
+  font-size: 0.93rem;
+}
+.step-indicator.active {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.step-content {
+  display: none;
+}
+.step-content.active {
+  display: block;
+}
+
+/* Day and time */
+.when {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 2rem;
+  margin-top: 1.4rem;
+}
+.month {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  margin-bottom: 0.5rem;
+}
+.month h3 {
+  margin-right: auto;
+}
+.month button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.month button:hover:not(:disabled) {
+  background: var(--peach);
+}
+.month button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.month svg {
+  width: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+.day-header {
+  font-size: 0.82rem;
+  padding: 0.3rem 0;
+}
+.calendar-day {
+  aspect-ratio: 1;
+  width: 100%;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: var(--peach);
+  color: var(--ink);
+  font:
+    600 1rem/1 "Inter",
+    sans-serif;
+  cursor: pointer;
+}
+.calendar-day:hover:not(:disabled),
+.time-slot:hover {
+  border-color: var(--accent);
+}
+.calendar-day:disabled {
+  background: none;
+  color: #767c77;
+  font-weight: 400;
+  text-decoration: line-through;
+  text-decoration-color: #c4c6c0;
+  cursor: default;
+}
+.calendar-day.selected,
+.time-slot.selected {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.time-slot {
+  min-height: 48px;
+  border: 1.5px solid #8d938e;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font:
+    600 1rem/1.2 "Inter",
+    sans-serif;
+  cursor: pointer;
+}
+.slots-note {
+  grid-column: 1 / -1;
+}
+.slots-note button,
+.chosen button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* Details */
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-top: 1.1rem;
+  padding: 0.35rem 1.1rem;
+  border-radius: 10px;
+  background: var(--peach);
+  color: var(--ink);
+  font-weight: 600;
+}
+form {
+  display: grid;
+  margin-top: 0.4rem;
+}
+form label {
+  margin: 1.2rem 0 0.4rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+form input,
+form textarea {
+  width: 100%;
+  min-height: 52px;
+  padding: 0.75rem 0.95rem;
+  border: 1.5px solid #8d938e;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+form textarea {
+  resize: vertical;
+}
+[aria-invalid="true"] {
+  border-color: #b3261e;
+}
+form .note {
+  margin-top: 0.45rem;
+}
+form .btn {
+  margin-top: 1.4rem;
+}
+#humanCheck:not(:empty) {
+  margin-top: 1.2rem;
+}
+.problem {
+  color: #9b1c14;
+  font-weight: 500;
+}
+.problem:not(:empty) {
+  margin-top: 1rem;
+}
+.problem a {
+  color: var(--ink);
+}
+.off-screen {
+  position: absolute;
+  left: -9999px;
+}
+dl {
+  margin: 1.5rem 0;
+}
+dl div {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 1rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+dd {
+  color: var(--ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+dd .note {
+  color: var(--body);
+  font-weight: 400;
+}
+
+.person {
+  grid-column: 1;
+}
+.person img {
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.person h2 {
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+  margin: 1rem 0 0.6rem;
+}
+.talk {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: clamp(2rem, 5vw, 3.5rem);
+}
+.talk ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.4rem;
+  margin-top: 1.8rem;
+}
+.talk h3 {
+  margin-bottom: 0.5rem;
+}
+footer.page {
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 1060px) {
+  .when {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 350px) {
+  .brand span {
+    display: none;
+  }
+  #schedule {
+    padding-inline: 0.8rem;
+  }
+}
+@media (max-width: 860px) {
+  main {
+    display: block;
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.2rem;
+    margin-top: 1rem;
+    font-size: 0.95rem;
+  }
+  .facts li {
+    border: 0;
+    padding: 0;
+  }
+  #schedule {
+    margin: 1.8rem 0 3rem;
+  }
+  .talk {
+    margin-top: 3rem;
+  }
+  .talk ul {
+    grid-template-columns: 1fr;
+    gap: 1.6rem;
+  }
+}

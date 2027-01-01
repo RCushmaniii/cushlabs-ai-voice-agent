@@ -217,14 +217,49 @@ describe("the email box", () => {
   const page = (file) => readFileSync(require.resolve(`../public/${file}`), "utf8");
 
   it("is on every page with a web call, and only those assistants mention it", () => {
-    const callers = ["index.html", "medspa.html", "trades.html", "nyc-coaching.html", "js/roofing.js"];
+    const callers = ["index.html", "medspa.html", "nyc-coaching.html"];
     for (const file of callers) {
       assert.match(page(file), /attachEmailBox\(vapi\)/, file);
     }
-    assert.match(page("roofing.html"), /src="\/js\/roofing\.js"/);
+    // Mike books with a phone number, so his pages have no box.
+    for (const file of ["trades.html", "roofing.html", "js/roofing.js"]) {
+      assert.doesNotMatch(page(file), /email-box|attachEmailBox/, file);
+    }
     for (const [name, config] of Object.entries(WEB_ASSISTANTS)) {
       const told = prompt(buildModel(live(), config)).includes("TYPED EMAIL");
-      assert.equal(told, name !== "VAPI_ASSISTANT_ID_REALESTATE", name);
+      assert.equal(told, !/REALESTATE|TRADES/.test(name), name);
     }
+  });
+});
+
+describe("Mike", () => {
+  const mikes = ["VAPI_ASSISTANT_ID_TRADES", "VAPI_ASSISTANT_ID_TRADES_ES"];
+
+  it("is told nothing about real bookings, email invitations or time zones", () => {
+    for (const name of mikes) {
+      const model = buildModel(live(), WEB_ASSISTANTS[name]);
+      const p = prompt(model);
+      assert.doesNotMatch(p, /America\/Mexico_City|SPELLED EMAIL|CORREOS DELETREADOS|A booking is real|La cita es real/, name);
+      assert.doesNotMatch(p, /within the next few minutes|en los próximos minutos|business days|días hábiles|major insurance|15/, name);
+      const booking = model.tools.find((t) => t.function?.name === "book_appointment").function.parameters;
+      assert.ok(booking.required.includes("caller_phone"), name);
+      assert.ok(!("caller_email" in booking.properties) && !("timezone" in booking.properties), name);
+    }
+  });
+
+  it("keeps no leftover tool that could reach a real calendar", () => {
+    const old = { ...live(), tools: [{ type: "endCall" }, { type: "function", function: { name: "qualify_lead" } }] };
+    for (const name of mikes) {
+      assert.deepEqual(toolNames(buildModel(old, WEB_ASSISTANTS[name])), [
+        "endCall", "check_availability", "book_appointment", "cancel_booking", "save_lead",
+      ]);
+    }
+  });
+
+  it("speaks Mexican Spanish", () => {
+    assert.doesNotMatch(
+      prompt(buildModel(live(), WEB_ASSISTANTS[mikes[1]])),
+      /\b(vosotros|vuestr\w*|habéis|ordenador|vale|coger|móvil|enchufes?)\b/i,
+    );
   });
 });
