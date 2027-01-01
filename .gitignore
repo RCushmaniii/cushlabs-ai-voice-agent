@@ -19,3 +19,8 @@ public/portfolio/*.png
 public/portfolio/*.jpg
 public/video/*.jpg
 public/images/voice_agent_logo.png
+
+# The feature team is shared; everything else Claude Code keeps here is local.
+.claude/*
+!.claude/agents/
+!.claude/skills/
