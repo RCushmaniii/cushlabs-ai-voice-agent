@@ -106,6 +106,27 @@ audio.addEventListener("ended", () => {
 });
 draw();
 
+/* ---------- A private link made for one company ---------- */
+
+/** On /demo/<code>, the company it was made for. Anywhere else, or if it stopped, null. */
+async function prospect() {
+  const [, code] = /^\/demo\/([a-z0-9]+)\/?$/.exec(location.pathname) || [];
+  if (!code) return null;
+  try {
+    const response = await fetch(`/api/demo/${code}`);
+    if (!response.ok) return null;
+    const { company, city } = await response.json();
+    $("privateDemo").textContent =
+      `CushLabs made this private demo for ${company}. It isn't ${company}'s website or phone line.`;
+    $("privateDemo").hidden = false;
+    $("heroFor").textContent = `Made for ${company}`;
+    document.title = `Demo for ${company} | CushLabs`;
+    return { company, city };
+  } catch {
+    return null; // the page still works as the general demo
+  }
+}
+
 /* ---------- Live demo ---------- */
 
 const demo = $("demo");
@@ -262,11 +283,13 @@ try {
       if (!r.ok) throw new Error(`config ${r.status}`);
       return r.json();
     });
-  const [{ default: VapiModule }, english, spanish] = await Promise.all([
-    import("https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm"),
-    assistant("en"),
-    assistant("es").catch(() => null), // the English call still works
-  ]);
+  const [{ default: VapiModule }, english, spanish, company] =
+    await Promise.all([
+      import("https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm"),
+      assistant("en"),
+      assistant("es").catch(() => null), // the English call still works
+      prospect(),
+    ]);
   const Vapi = VapiModule.default || VapiModule;
   const vapi = new Vapi(english.publicKey);
 
@@ -324,7 +347,10 @@ try {
     startNote.textContent = "Connecting...";
     try {
       const { assistantId } = chosen().lang === "es" ? spanish : english;
-      await vapi.start(assistantId);
+      await vapi.start(
+        assistantId,
+        company ? { variableValues: company } : undefined,
+      );
     } catch (err) {
       console.error("[Roofing] Could not start:", err);
       track("call_failed");

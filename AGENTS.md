@@ -113,6 +113,9 @@ Twelve review-only specialists in `.claude/agents/`, run by the `feature-team` s
 - **Mike (/roofing, /trades) never touches a real calendar.** His tools are answered by
   `services/practice.js`. The note on the page reads how those answers begin, so changing their first
   words means changing `public/js/call-note.js`; `test/practice.test.js` runs one through the other.
+- **Private demo links** (`/demo/<code>`) are the roofing page with a prospect's company name; Mike answers
+  as that company. Names live in the database, never here. Make, list and stop links with
+  `docker exec voice-agent node scripts/prospect-demo.js add "Company" "City, State"`. Times stay Eastern.
 - **Page steps are counted in `page_events`** from fixed lists in `routes/events.js`, never with
   personal details. Read them with `docker exec voice-agent node scripts/page-report.js 30`.
 - **Do not make the assistant claim more than was confirmed.** Stored, alerted and booked are separate.

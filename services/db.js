@@ -76,8 +76,43 @@ async function initDb() {
         )
     `;
 
+    await sql`
+        CREATE TABLE IF NOT EXISTS prospect_demos (
+            code TEXT PRIMARY KEY,
+            company TEXT NOT NULL,
+            city TEXT NOT NULL,
+            opens INTEGER NOT NULL DEFAULT 0,
+            last_opened TIMESTAMPTZ,
+            stopped_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    `;
+
     console.log('[DB] Neon tables initialized');
 }
+
+/** Private demo pages made for one company (routes/demo.js). */
+const prospectDemos = {
+    async add(code, company, city) {
+        await getDb()`INSERT INTO prospect_demos (code, company, city) VALUES (${code}, ${company}, ${city})`;
+    },
+    /** The company behind a link that still works, counting the visit. */
+    async open(code) {
+        const [row] = await getDb()`
+            UPDATE prospect_demos SET opens = opens + 1, last_opened = NOW()
+            WHERE code = ${code} AND stopped_at IS NULL
+            RETURNING company, city
+        `;
+        return row || null;
+    },
+    async stop(code) {
+        const rows = await getDb()`UPDATE prospect_demos SET stopped_at = NOW() WHERE code = ${code} RETURNING code`;
+        return rows.length > 0;
+    },
+    list: () => getDb()`
+        SELECT code, company, city, opens, last_opened, stopped_at FROM prospect_demos ORDER BY created_at DESC
+    `,
+};
 
 /** Count one step on a page. routes/events.js decides what may be stored. */
 async function savePageEvent({ event, outcome, page, lang, visit }) {
@@ -160,4 +195,5 @@ module.exports = {
     updateLeadWithCallData,
     savePageEvent,
     pageEventTotals,
+    prospectDemos,
 };

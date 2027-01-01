@@ -282,18 +282,6 @@ describe("the practice calendar", () => {
     assert.equal(await call.tool("cancel_booking", {}, "same"), once);
   });
 
-  it("accepts what Mike sent before his instructions changed", async () => {
-    const [start] = times();
-    const answer = await phone().tool("book_appointment", {
-      caller_name: "Dana",
-      caller_email: "dana@example.com",
-      date_time: start.toISOString(),
-      timezone: "America/New_York",
-      notes: "roof",
-    });
-    assert.match(answer, /^The appointment is booked/);
-  });
-
   it("is only for Mike", async () => {
     for (const assistant of ["clara", "medspa"]) {
       await phone(assistant).tool("check_availability", {});

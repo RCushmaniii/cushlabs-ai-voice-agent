@@ -13,7 +13,7 @@
 
 const { wallClock, instantAt } = require("./clock");
 const { takeDetails, hourlyMap } = require("./requests");
-const { isEmail, isPhone } = require("./businesses");
+const { isPhone } = require("./businesses");
 
 const ZONE = "America/New_York"; // the made-up company is in Marietta, Georgia
 const TIMES = [9 * 60, 10 * 60 + 30, 13 * 60, 14 * 60 + 30, 16 * 60];
@@ -99,17 +99,13 @@ function readTime(text) {
 }
 
 function bookAppointment(call, args) {
-  const {
-    caller_name,
-    caller_phone,
-    caller_email,
-    property_address,
-    date_time,
-  } = args;
-  // Before his instructions changed, Mike sent an email address and no street.
-  const reachable =
-    (isPhone(caller_phone) && property_address) || isEmail(caller_email);
-  if (!caller_name || !date_time || !reachable) {
+  const { caller_name, caller_phone, property_address, date_time } = args;
+  if (
+    !caller_name ||
+    !date_time ||
+    !property_address ||
+    !isPhone(caller_phone)
+  ) {
     return "NOT booked: a name, a complete phone number with area code, the property address and a time are needed. Ask for what is missing. Never fill in missing digits yourself.";
   }
   const wanted = readTime(String(date_time));
@@ -159,7 +155,7 @@ async function saveLead(ctx, args) {
     { caller_name, interest, contact_info, property_address },
   );
   if (/^(Lead saved|The details are saved|A message was sent)/.test(answer)) {
-    return "Lead saved. Say the details are written down for the office. This is a demo company, so say once in this call that no roofer will really call or come out. Do not give a time for a callback.";
+    return "Lead saved. Say the details are written down for the office. This is a demonstration, so say once in this call that no roofer will really call or come out. Do not give a time for a callback.";
   }
   if (answer.startsWith("NOT saved:")) {
     return "NOT saved: the phone number is incomplete. Ask for the full number with area code, read it back, then call save_lead again. Never fill in missing digits yourself.";

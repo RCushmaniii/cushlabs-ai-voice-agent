@@ -30,7 +30,9 @@ export function track(event, outcome) {
       body: JSON.stringify({
         event,
         outcome,
-        page: location.pathname.replace(/(\.html|\/)$/, ""),
+        page: location.pathname
+          .replace(/(\.html|\/)$/, "")
+          .replace(/^\/demo\/.*/, "/demo"),
         lang: document.documentElement.lang,
         visit: visitId(),
       }),
