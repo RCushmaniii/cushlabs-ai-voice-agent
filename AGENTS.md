@@ -85,6 +85,18 @@ pnpm dev
 pnpm start
 ```
 
+### Look at the site without real accounts
+
+```powershell
+node scripts/preview.js 3100
+```
+
+`pnpm dev` reads the local env file, which holds live credentials. The preview uses placeholders, so pages and headers work and calls, emails and bookings do not.
+
+## Feature team
+
+Twelve review-only specialists in `.claude/agents/`, run by the `feature-team` skill. Use them only when Robert asks for the team or names one. They check a frozen commit without being told what was built. Merging these files never changes the live site.
+
 ## Key Patterns & Conventions
 
 - **Webhook-driven:** Vapi sends events to `/webhook` — the app processes and responds
