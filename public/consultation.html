@@ -449,6 +449,15 @@
             color: #F87171;
         }
         .form-error.visible { display: block; }
+        .form-error a { color: inherit; text-decoration: underline; }
+        .slot-error { color: #fca5a5; font-size: 0.875rem; }
+        .slot-error:not(:empty) { margin-bottom: 0.75rem; }
+        .slots-note { grid-column: 1 / -1; text-align: center; color: var(--gray-400); font-size: 0.875rem; }
+        .slots-note button { background: none; border: 0; color: var(--cush-orange); text-decoration: underline; cursor: pointer; font: inherit; }
+        .chosen-time { text-align: center; color: var(--gray-400); margin-bottom: 1.5rem; }
+        .chosen-time::first-letter { text-transform: uppercase; }
+        .off-screen { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+        .step-content h2:focus { outline: none; }
 
         .btn-row { display: flex; gap: 1rem; padding-top: 1rem; }
         .btn-back {
@@ -680,7 +689,7 @@
             </div>
             <div class="detail-card">
                 <p class="detail-card-label" data-i18n="hero.detail3Label">Time zone</p>
-                <p class="detail-card-value" data-i18n="hero.detail3Value">Mexico City (UTC−6)</p>
+                <p class="detail-card-value" data-i18n="hero.detail3Value">Shown in yours</p>
             </div>
         </div>
     </section>
@@ -709,7 +718,7 @@
             </div>
             <div class="session-item">
                 <svg viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <p data-i18n="booking.sessionTimezone">Time slots are (GMT-06:00) Central Standard Time - Mexico City</p>
+                <p id="timeZoneNote"></p>
             </div>
         </div>
 
@@ -737,16 +746,16 @@
                 <h2 data-i18n="booking.selectDateTime">Select a Date & Time</h2>
                 <div class="selected-date-display">
                     <p class="label" data-i18n="booking.selectedDate">Selected Date</p>
-                    <p class="value" id="selectedDateDisplay" data-i18n="booking.selectDateBelow">Select a date below</p>
+                    <p class="value" id="selectedDateDisplay" aria-live="polite"></p>
                 </div>
                 <div class="calendar-grid">
                     <div>
                         <div class="calendar-nav">
-                            <button type="button" id="prevMonth">
+                            <button type="button" id="prevMonth" aria-label="Previous month">
                                 <svg viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
                             </button>
                             <h3 id="currentMonth"></h3>
-                            <button type="button" id="nextMonth">
+                            <button type="button" id="nextMonth" aria-label="Next month">
                                 <svg viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                             </button>
                         </div>
@@ -755,6 +764,7 @@
                     </div>
                     <div>
                         <h3 class="time-slots-title" data-i18n="booking.selectTime">Select a Time</h3>
+                        <p id="slotError" class="slot-error" role="alert"></p>
                         <div class="time-slots" id="timeSlots"></div>
                     </div>
                 </div>
@@ -765,8 +775,8 @@
         <div class="step-content" data-step="2">
             <div class="step-panel">
                 <h2 data-i18n="booking.addDetails">Tell us a bit about you</h2>
-                <div id="formError" class="form-error"></div>
-                <form id="detailsForm" class="booking-form">
+                <p class="chosen-time" id="chosenTime"></p>
+                <form id="detailsForm" class="booking-form" novalidate>
                     <div class="form-group">
                         <label for="bookingName" data-i18n-html="booking.fullName">Full name<span class="req">*</span></label>
                         <input type="text" id="bookingName" name="fullName" required autocomplete="name">
@@ -785,9 +795,15 @@
                         <textarea id="bookingNotes" name="notes" rows="3" data-placeholder-i18n="booking.notesPlaceholder" placeholder="e.g. We want to automate our customer support..."></textarea>
                         <p class="form-hint" data-i18n="booking.notesHint">Optional — helps us prepare for our conversation</p>
                     </div>
+                    <div class="off-screen" aria-hidden="true">
+                        <label for="bookingCompany">Leave this empty</label>
+                        <input type="text" id="bookingCompany" name="company" tabindex="-1" autocomplete="off">
+                    </div>
+                    <div id="humanCheck"></div>
+                    <div id="formError" class="form-error" role="alert"></div>
                     <div class="btn-row">
                         <button type="button" id="backToStep1" class="btn-back" data-i18n="booking.back">Back</button>
-                        <button type="button" id="confirmBooking" class="btn-confirm" data-i18n="booking.confirmAppointment">Confirm Appointment</button>
+                        <button type="submit" id="confirmBooking" class="btn-confirm" data-i18n="booking.confirmAppointment">Confirm Appointment</button>
                     </div>
                 </form>
             </div>
@@ -808,7 +824,7 @@
                         <div>
                             <p class="summary-label" data-i18n="booking.summaryDateTime">Date & Time</p>
                             <p class="summary-value" id="summaryDatetime"></p>
-                            <p class="summary-note" data-i18n="booking.summaryTimezone">Central Time (GMT-6)</p>
+                            <p class="summary-note" id="summaryTimezone"></p>
                         </div>
                     </div>
                     <div class="summary-row">
@@ -826,6 +842,7 @@
                             <p class="summary-label" data-i18n="booking.summaryMeetingType">Meeting Type</p>
                             <p class="summary-value" data-i18n="booking.summaryMeetingValue">Google Meet Video Call</p>
                             <p class="summary-note" data-i18n="booking.summaryMeetingHint">Link will be sent to your email</p>
+                            <a class="summary-note" id="summaryMeet" target="_blank" rel="noopener" data-i18n="booking.joinLink" hidden>Open the video call link</a>
                         </div>
                     </div>
                 </div>
@@ -938,250 +955,9 @@
     });
     </script>
 
-    <!-- Booking flow logic -->
-    <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var API_BASE = 'https://cushlabs-booking.rcushmaniii.workers.dev';
-        var lang = document.documentElement.lang || 'en';
-
-        var months = lang === 'es'
-            ? ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
-            : ['January','February','March','April','May','June','July','August','September','October','November','December'];
-        var dayNames = lang === 'es' ? ['Do','Lu','Ma','Mi','Ju','Vi','Sa'] : ['Su','Mo','Tu','We','Th','Fr','Sa'];
-
-        var str = {
-            loading: { en: 'Loading...', es: 'Cargando...' },
-            noSlots: { en: 'No available times.', es: 'No hay horarios disponibles.' },
-            errorRequired: { en: 'Please fill in required fields.', es: 'Por favor completa los campos requeridos.' },
-            errorDateTime: { en: 'Please select a date and time first.', es: 'Por favor selecciona una fecha y hora primero.' },
-            errorGeneric: { en: 'There was an error. Please try again.', es: 'Hubo un error. Por favor intenta de nuevo.' },
-            processing: { en: 'Processing...', es: 'Procesando...' },
-            confirmAppointment: { en: 'Confirm Appointment', es: 'Confirmar Cita' },
-            notProvided: { en: 'Not provided', es: 'No proporcionado' }
-        };
-        function s(key) { return (str[key] && str[key][lang]) || (str[key] && str[key].en) || key; }
-
-        var currentStep = 1;
-        var currentDate = new Date();
-        var selectedDate = null;
-        var selectedTime = null;
-        var isBooking = false;
-
-        // Auto-select today or tomorrow (if after 6 PM)
-        var now = new Date();
-        if (now.getHours() >= 18) {
-            selectedDate = new Date(now);
-            selectedDate.setDate(now.getDate() + 1);
-            selectedDate.setHours(0, 0, 0, 0);
-        } else {
-            selectedDate = new Date(now);
-            selectedDate.setHours(0, 0, 0, 0);
-        }
-
-        // Open on the month of the selected day, which can be the next month.
-        currentDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
-
-        // Render day headers
-        var dayHeadersEl = document.getElementById('dayHeaders');
-        dayNames.forEach(function(d) {
-            var div = document.createElement('div');
-            div.className = 'day-header';
-            div.textContent = d;
-            dayHeadersEl.appendChild(div);
-        });
-
-        function showStep(step) {
-            currentStep = step;
-            document.querySelectorAll('.step-indicator').forEach(function(ind, i) {
-                if (i + 1 <= step) ind.classList.add('active');
-                else ind.classList.remove('active');
-            });
-            document.querySelectorAll('.step-content').forEach(function(c) { c.classList.remove('active'); });
-            var target = document.querySelector('.step-content[data-step="' + step + '"]');
-            if (target) target.classList.add('active');
-        }
-
-        function updateDateDisplay(date) {
-            var el = document.getElementById('selectedDateDisplay');
-            if (el && date) {
-                var opts = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-                el.textContent = date.toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US', opts);
-            }
-        }
-
-        function renderCalendar() {
-            var year = currentDate.getFullYear();
-            var month = currentDate.getMonth();
-            document.getElementById('currentMonth').textContent = months[month] + ' ' + year;
-
-            var container = document.getElementById('calendarDays');
-            container.innerHTML = '';
-
-            var firstDay = new Date(year, month, 1).getDay();
-            var daysInMonth = new Date(year, month + 1, 0).getDate();
-            var today = new Date();
-
-            for (var i = 0; i < firstDay; i++) {
-                var empty = document.createElement('div');
-                empty.className = 'calendar-day';
-                empty.style.visibility = 'hidden';
-                container.appendChild(empty);
-            }
-
-            for (var day = 1; day <= daysInMonth; day++) {
-                var dayDate = new Date(year, month, day);
-                var isPast = dayDate < today && dayDate.toDateString() !== today.toDateString();
-                var isToday = dayDate.toDateString() === today.toDateString();
-                var isSelected = selectedDate && dayDate.toDateString() === selectedDate.toDateString();
-
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.textContent = day;
-                btn.className = 'calendar-day';
-                if (isPast) btn.className += ' disabled';
-                if (isToday) btn.className += ' today';
-                if (isSelected) btn.className += ' selected';
-                if (isPast) btn.disabled = true;
-
-                if (!isPast) {
-                    (function(d) {
-                        btn.addEventListener('click', function() {
-                            selectedDate = d;
-                            selectedTime = null;
-                            renderCalendar();
-                            updateDateDisplay(selectedDate);
-                            fetchSlots(selectedDate);
-                        });
-                    })(dayDate);
-                }
-                container.appendChild(btn);
-            }
-        }
-
-        document.getElementById('prevMonth').addEventListener('click', function() {
-            currentDate.setMonth(currentDate.getMonth() - 1);
-            renderCalendar();
-        });
-        document.getElementById('nextMonth').addEventListener('click', function() {
-            currentDate.setMonth(currentDate.getMonth() + 1);
-            renderCalendar();
-        });
-
-        function fetchSlots(date) {
-            var container = document.getElementById('timeSlots');
-            container.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:var(--gray-400);font-family:Space Grotesk,sans-serif;font-size:0.85rem;">' + s('loading') + '</p>';
-
-            var dateStr = date.toISOString().split('T')[0];
-            fetch(API_BASE + '/slots/' + dateStr + '?lang=' + lang)
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (data.ok && data.slots && data.slots.length > 0) {
-                        renderTimeSlots(data.slots);
-                    } else {
-                        container.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:var(--gray-400);font-family:Space Grotesk,sans-serif;font-size:0.85rem;">' + s('noSlots') + '</p>';
-                    }
-                })
-                .catch(function() {
-                    container.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:var(--gray-400);font-family:Space Grotesk,sans-serif;font-size:0.85rem;">' + s('noSlots') + '</p>';
-                });
-        }
-
-        function renderTimeSlots(slots) {
-            var container = document.getElementById('timeSlots');
-            container.innerHTML = '';
-            slots.forEach(function(time) {
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'time-slot';
-                btn.textContent = time;
-                btn.setAttribute('data-time', time);
-                btn.addEventListener('click', function() {
-                    selectedTime = time;
-                    container.querySelectorAll('.time-slot').forEach(function(b) { b.classList.remove('selected'); });
-                    btn.classList.add('selected');
-                    setTimeout(function() { showStep(2); }, 300);
-                });
-                container.appendChild(btn);
-            });
-        }
-
-        function showError(msg) {
-            var el = document.getElementById('formError');
-            el.textContent = msg;
-            el.classList.add('visible');
-            setTimeout(function() { el.classList.remove('visible'); }, 5000);
-        }
-
-        document.getElementById('backToStep1').addEventListener('click', function() { showStep(1); });
-
-        document.getElementById('confirmBooking').addEventListener('click', function(e) {
-            e.preventDefault();
-            var nameInput = document.getElementById('bookingName');
-            var emailInput = document.getElementById('bookingEmail');
-            var phoneInput = document.getElementById('bookingPhone');
-            var notesInput = document.getElementById('bookingNotes');
-
-            if (!selectedDate || !selectedTime) {
-                showError(s('errorDateTime'));
-                showStep(1);
-                return;
-            }
-            if (!nameInput.value || !emailInput.value) {
-                showError(s('errorRequired'));
-                return;
-            }
-            if (isBooking) return;
-            isBooking = true;
-
-            var btn = document.getElementById('confirmBooking');
-            btn.disabled = true;
-            btn.textContent = s('processing');
-
-            var dateStr = selectedDate.toISOString().split('T')[0];
-            fetch(API_BASE + '/book', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: nameInput.value,
-                    email: emailInput.value,
-                    date: dateStr,
-                    time: selectedTime,
-                    lang: lang,
-                    notes: notesInput.value || ''
-                })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (data.ok) {
-                    var opts = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-                    var dateFormatted = selectedDate.toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US', opts);
-                    document.getElementById('summaryDatetime').textContent = dateFormatted + ' — ' + selectedTime;
-                    document.getElementById('summaryName').textContent = nameInput.value;
-                    document.getElementById('summaryEmail').textContent = emailInput.value;
-                    document.getElementById('summaryPhone').textContent = phoneInput.value || s('notProvided');
-                    setTimeout(function() {
-                        showStep(3);
-                        document.querySelector('.booking-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 100);
-                } else {
-                    throw new Error(data.error || 'Booking failed');
-                }
-            })
-            .catch(function() {
-                showError(s('errorGeneric'));
-                isBooking = false;
-                btn.disabled = false;
-                btn.textContent = s('confirmAppointment');
-                showStep(2);
-            });
-        });
-
-        // Initialize
-        renderCalendar();
-        updateDateDisplay(selectedDate);
-        fetchSlots(selectedDate);
-    });
-    </script>
+    <!-- Booking flow -->
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+    <script type="module" src="/js/booking.js"></script>
 
     <!-- i18n: Bilingual EN/ES -->
     <script>
@@ -1196,15 +972,13 @@
                 "hero.ctaSecondary": "See Our Work",
                 "hero.detail1Label": "Length", "hero.detail1Value": "15–30 minutes",
                 "hero.detail2Label": "Format", "hero.detail2Value": "Google Meet",
-                "hero.detail3Label": "Time zone", "hero.detail3Value": "Mexico City (UTC−6)",
+                "hero.detail3Label": "Time zone", "hero.detail3Value": "Shown in yours",
                 "booking.sessionTitle": "AI Strategy Consultation",
                 "booking.sessionDuration": "30 min consultation",
                 "booking.sessionMeet": "Google Meet video conference info added after booking",
-                "booking.sessionTimezone": "Time slots are (GMT-06:00) Central Standard Time - Mexico City",
                 "booking.step1": "Date & Time", "booking.step2": "Details", "booking.step3": "Booked",
                 "booking.selectDateTime": "Select a Date & Time",
                 "booking.selectedDate": "Selected Date",
-                "booking.selectDateBelow": "Select a date below",
                 "booking.selectTime": "Select a Time",
                 "booking.addDetails": "Tell us a bit about you",
                 "booking.fullName": 'Full name<span class="req">*</span>',
@@ -1219,11 +993,11 @@
                 "booking.successTitle": "You're Booked.",
                 "booking.successMessage": "I have sent a calendar invitation to your email. Please check it now and click 'Yes' or 'Accept' to lock in your time slot.",
                 "booking.summaryDateTime": "Date & Time",
-                "booking.summaryTimezone": "Central Time (GMT-6)",
                 "booking.summaryDetails": "Your Details",
                 "booking.summaryMeetingType": "Meeting Type",
                 "booking.summaryMeetingValue": "Google Meet Video Call",
                 "booking.summaryMeetingHint": "Link will be sent to your email",
+                "booking.joinLink": "Open the video call link",
                 "booking.prepareTitle": "How to prepare:",
                 "booking.prepareBody": "No slides needed. Just come ready to talk about your business, the problems you want to solve, and where AI might help.",
                 "booking.signOff": "Talk soon,",
@@ -1245,15 +1019,13 @@
                 "hero.ctaSecondary": "Ver Nuestro Trabajo",
                 "hero.detail1Label": "Duración", "hero.detail1Value": "15–30 minutos",
                 "hero.detail2Label": "Formato", "hero.detail2Value": "Google Meet",
-                "hero.detail3Label": "Zona horaria", "hero.detail3Value": "Ciudad de México (UTC−6)",
+                "hero.detail3Label": "Zona horaria", "hero.detail3Value": "La tuya",
                 "booking.sessionTitle": "Consulta de Estrategia de IA",
                 "booking.sessionDuration": "Consulta de 30 min",
                 "booking.sessionMeet": "Información de videoconferencia de Google Meet agregada después de la reserva",
-                "booking.sessionTimezone": "Los horarios son (GMT-06:00) Hora Central - Ciudad de México",
                 "booking.step1": "Fecha y Hora", "booking.step2": "Detalles", "booking.step3": "Reservado",
                 "booking.selectDateTime": "Selecciona una Fecha y Hora",
                 "booking.selectedDate": "Fecha Seleccionada",
-                "booking.selectDateBelow": "Selecciona una fecha abajo",
                 "booking.selectTime": "Selecciona una Hora",
                 "booking.addDetails": "Cuéntanos un poco de ti",
                 "booking.fullName": 'Nombre completo<span class="req">*</span>',
@@ -1268,11 +1040,11 @@
                 "booking.successTitle": "Sesión Confirmada.",
                 "booking.successMessage": "Te he enviado una invitación de calendario a tu correo. Por favor revísala ahora y da clic en 'Sí' o 'Aceptar' para asegurar tu espacio.",
                 "booking.summaryDateTime": "Fecha y Hora",
-                "booking.summaryTimezone": "Hora del Centro (GMT-6)",
                 "booking.summaryDetails": "Tus Detalles",
                 "booking.summaryMeetingType": "Tipo de Reunión",
                 "booking.summaryMeetingValue": "Videollamada por Google Meet",
                 "booking.summaryMeetingHint": "El enlace se enviará a tu correo",
+                "booking.joinLink": "Abrir el enlace de la videollamada",
                 "booking.prepareTitle": "Cómo prepararte:",
                 "booking.prepareBody": "No necesitas diapositivas. Solo ven listo para platicar sobre tu negocio, los problemas que quieres resolver, y dónde la IA podría ayudar.",
                 "booking.signOff": "Nos vemos pronto,",
