@@ -11,6 +11,7 @@ import {
   visitorZone,
   zoneName,
 } from "/js/booking-time.js";
+import { track } from "/js/track.js";
 
 const API = "https://cushlabs-booking.rcushmaniii.workers.dev";
 const TURNSTILE_SITE_KEY = "0x4AAAAAAEd5s8vq_9kAXJdO"; // public, same widget as cushlabs.ai
@@ -31,7 +32,8 @@ const TEXT = {
     email: "Check your email address. The invitation goes there.",
     time: "Pick a day and a time first.",
     human:
-      "We're still checking that you're human. Wait a moment, then confirm again.",
+      "We're still checking that you're human. Wait a moment, then try again.",
+    tick: "Tick the box above to show you're human, then try again.",
     blocked:
       "The security check didn't load, so this page can't book the call.",
     taken: "Someone just booked that time. Pick another one.",
@@ -41,7 +43,7 @@ const TEXT = {
       "We can't tell if the call was booked. Check your email for an invitation before you try again.",
     whatsapp: "Message Robert on WhatsApp",
     sending: "Booking...",
-    confirm: "Confirm Appointment",
+    confirm: "Book the call",
   },
   es: {
     loading: "Cargando horarios...",
@@ -53,7 +55,8 @@ const TEXT = {
     email: "Revisa tu correo. Ahí te llega la invitación.",
     time: "Primero elige un día y una hora.",
     human:
-      "Seguimos verificando que eres una persona. Espera un momento y confirma otra vez.",
+      "Seguimos verificando que eres una persona. Espera un momento e intenta otra vez.",
+    tick: "Marca la casilla de arriba para confirmar que eres una persona e intenta otra vez.",
     blocked:
       "No se cargó la verificación de seguridad y esta página no puede agendar la llamada.",
     taken: "Alguien acaba de reservar ese horario. Elige otro.",
@@ -63,7 +66,7 @@ const TEXT = {
       "No sabemos si la llamada quedó agendada. Revisa si te llegó una invitación por correo antes de intentar de nuevo.",
     whatsapp: "Escríbele a Robert por WhatsApp",
     sending: "Agendando...",
-    confirm: "Confirmar cita",
+    confirm: "Agendar la llamada",
   },
 };
 const say = (key) => TEXT[lang()][key];
@@ -253,6 +256,7 @@ function drawSlots() {
         drawChosen();
         $("slotError").textContent = "";
         showError("");
+        track("time_chosen");
         showStep(2);
       });
       return button;
@@ -269,6 +273,7 @@ function drawChosen() {
 let widget = null;
 let humanProof = "";
 let checkFailed = false;
+let mustTick = false; // the visitor has a box to tick before we can go on
 
 function startHumanCheck(tries = 0) {
   if (widget !== null) return;
@@ -287,6 +292,14 @@ function startHumanCheck(tries = 0) {
     callback: (proof) => {
       humanProof = proof;
       checkFailed = false;
+      mustTick = false;
+      // Only a message about the check itself is out of date now.
+      const shown = $("formError").textContent;
+      if ([say("human"), say("tick")].some((text) => shown.startsWith(text)))
+        showError("");
+    },
+    "before-interactive-callback": () => {
+      mustTick = true;
     },
     "expired-callback": () => {
       humanProof = "";
@@ -325,6 +338,7 @@ async function book() {
     return wrong[0].focus();
   }
   if (!humanProof) {
+    if (mustTick && !checkFailed) return showError(say("tick"));
     return showError(say(checkFailed ? "blocked" : "human"), { contact: true });
   }
 
@@ -384,6 +398,7 @@ async function send({ name, email, phone }) {
     const link = $("summaryMeet");
     link.hidden = !answer.meetLink;
     if (answer.meetLink) link.href = answer.meetLink;
+    track("consultation_booked");
     return showStep(3);
   }
 
@@ -404,6 +419,17 @@ async function send({ name, email, phone }) {
 }
 
 /* ---------- Start ---------- */
+
+// Everything this script wrote has to be written again in the other language.
+document.addEventListener("cushlabs:language", () => {
+  drawCalendar();
+  drawDay();
+  if (slots.length) drawSlots();
+  drawChosen();
+  showError("");
+  $("slotError").textContent = "";
+  $("confirmBooking").textContent = say(sending ? "sending" : "confirm");
+});
 
 $("prevMonth").addEventListener("click", () =>
   showMonth(new Date(shown.getFullYear(), shown.getMonth() - 1, 1)),
@@ -435,3 +461,9 @@ async function start() {
   return pickDay(day);
 }
 start();
+track(
+  "consultation_opened",
+  new URLSearchParams(location.search).get("from") === "roofing"
+    ? "roofing"
+    : "other",
+);

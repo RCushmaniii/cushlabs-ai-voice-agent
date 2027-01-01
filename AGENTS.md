@@ -58,6 +58,7 @@ cushlabs-ai-voice-agent/
 ├── services/
 │   ├── businesses.js       # Which business a call belongs to, and its settings
 │   ├── requests.js         # Booking, cancelling, leads: what the assistant may claim
+│   ├── practice.js         # Mike's practice calendar for /roofing and /trades
 │   ├── ledger.js           # Permanent record of requests, calls and client settings
 │   ├── recovery.js         # Finishes what a call could not
 │   ├── calls.js            # Accounts for finished calls and minutes
@@ -107,6 +108,11 @@ Twelve review-only specialists in `.claude/agents/`, run by the `feature-team` s
 - **Every call belongs to one business or is refused.** `resolveBusiness()` decides from Vapi's IDs,
   never from what the caller says. Calendar functions require a business; do not add a default.
 - **Client settings live in the database, never in this public repo.** Files go in `clients/` (ignored).
+- **Mike (/roofing, /trades) never touches a real calendar.** His tools are answered by
+  `services/practice.js`. The note on the page reads how those answers begin, so changing their first
+  words means changing `public/js/call-note.js`; `test/practice.test.js` runs one through the other.
+- **Page steps are counted in `page_events`** from fixed lists in `routes/events.js`, never with
+  personal details. Read them with `docker exec voice-agent node scripts/page-report.js 30`.
 - **Do not make the assistant claim more than was confirmed.** Stored, alerted and booked are separate.
 
 ## Environment Variables
@@ -139,8 +145,9 @@ See `.env` on VPS at `~/apps/cushlabs-prod-server/.env.voice-agent`. Key vars in
 
 `services/web-assistants.js` defines their tools, booking rules and founder facts. After changing it,
 deploy, then run `docker exec voice-agent node scripts/sync-assistants.js` on the box. Edits made to a
-prompt in the Vapi dashboard are overwritten (Clara entirely; the demo personas only below the
-`CUSHLABS SHARED RULES` marker). The outbound setter is separate: `scripts/outbound/create-assistant.js`.
+prompt in the Vapi dashboard are overwritten (Clara and Mike entirely; the other demo personas only
+below the `CUSHLABS SHARED RULES` marker). To roll back past the practice calendar, restore Mike's old
+prompt in Vapi first, then the code: new Mike on old code could book Robert's real calendar. The outbound setter is separate: `scripts/outbound/create-assistant.js`.
 
 ## Production Deployment — Hetzner VPS
 

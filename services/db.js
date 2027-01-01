@@ -64,7 +64,38 @@ async function initDb() {
         )
     `;
 
+    await sql`
+        CREATE TABLE IF NOT EXISTS page_events (
+            id BIGSERIAL PRIMARY KEY,
+            event TEXT NOT NULL,
+            outcome TEXT,
+            page TEXT NOT NULL,
+            lang TEXT NOT NULL,
+            visit UUID,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    `;
+
     console.log('[DB] Neon tables initialized');
+}
+
+/** Count one step on a page. routes/events.js decides what may be stored. */
+async function savePageEvent({ event, outcome, page, lang, visit }) {
+    await getDb()`
+        INSERT INTO page_events (event, outcome, page, lang, visit)
+        VALUES (${event}, ${outcome}, ${page}, ${lang}, ${visit})
+    `;
+}
+
+/** How often each step happened in the last `days` days, and in how many visits. */
+function pageEventTotals(days) {
+    return getDb()`
+        SELECT page, event, outcome, COUNT(*)::int AS times, COUNT(DISTINCT visit)::int AS visits
+        FROM page_events
+        WHERE created_at > NOW() - ${days} * INTERVAL '1 day'
+        GROUP BY page, event, outcome
+        ORDER BY page DESC, times DESC
+    `;
 }
 
 /** Keep a message from the contact page. */
@@ -121,4 +152,12 @@ async function updateLeadWithCallData(callId, { transcript, summary, ended_reaso
     console.log('[DB] Lead updated with call data for:', callId);
 }
 
-module.exports = { initDb, saveLead, saveBooking, saveContactMessage, updateLeadWithCallData };
+module.exports = {
+    initDb,
+    saveLead,
+    saveBooking,
+    saveContactMessage,
+    updateLeadWithCallData,
+    savePageEvent,
+    pageEventTotals,
+};

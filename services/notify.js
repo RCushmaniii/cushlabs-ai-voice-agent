@@ -36,6 +36,7 @@ const LABELS = {
   phone: "Phone",
   service: "Service",
   service_area: "Area",
+  property_address: "Address",
   event_id: "Calendar event ID",
 };
 

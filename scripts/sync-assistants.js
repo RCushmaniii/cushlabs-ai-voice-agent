@@ -21,6 +21,7 @@ async function main() {
     }
     const live = await getAssistant(id);
     const saved = await updateAssistant(id, {
+      ...config.settings,
       model: buildModel(live.model, config),
       server: {
         url: "https://voice.cushlabs.ai/api/webhook",
