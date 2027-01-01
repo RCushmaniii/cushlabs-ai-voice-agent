@@ -519,6 +519,12 @@
         margin: 0.7rem 0 0.5rem;
       }
 
+      .private {
+        padding: 0.7rem 1.2rem;
+        background: var(--amber);
+        color: var(--ink);
+        text-align: center;
+      }
       .trial {
         background: var(--peach);
       }
@@ -657,6 +663,7 @@
     </style>
   </head>
   <body>
+    <p class="private" id="privateDemo" hidden></p>
     <header class="top">
       <div class="wrap">
         <a class="brand" href="/">
@@ -701,7 +708,7 @@
           />
         </picture>
         <div class="wrap">
-          <p class="for">AI receptionist for roofers</p>
+          <p class="for" id="heroFor">AI receptionist for roofers</p>
           <h1>On the roof when the phone rings?</h1>
           <p class="sub">
             Your crew gets the first chance to answer. When nobody can, Mike
@@ -997,7 +1004,7 @@
                   Talk to Mike
                 </button>
                 <p id="startNote" role="status">Loading...</p>
-                <p class="note">
+                <p class="note" id="tryNote">
                   Uses your microphone. Made-up details are fine. Mike books on
                   a practice calendar, so nobody will come to your house. If you
                   leave a name and number for a callback, CushLabs gets them.

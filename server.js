@@ -203,6 +203,9 @@ app.get("/roofing", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "roofing.html"));
 });
 
+// Private demo links made for one company
+app.use(require("./routes/demo"));
+
 // Serve Real Estate demo page
 app.get("/realestate", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "realestate.html"));

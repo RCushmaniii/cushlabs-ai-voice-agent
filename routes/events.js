@@ -27,7 +27,7 @@ const EVENTS = {
   time_chosen: [],
   consultation_booked: [],
 };
-const PAGES = ["/roofing", "/consultation"];
+const PAGES = ["/roofing", "/consultation", "/demo"]; // never which demo link
 const VISIT = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /** The event as it may be stored, or null when anything in it is not on the list. */
