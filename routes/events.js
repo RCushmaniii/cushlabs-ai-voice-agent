@@ -1,5 +1,5 @@
 /**
- * Counts what visitors do on the roofing and booking pages (public/js/track.js).
+ * Counts what visitors do on the roofing and booking pages (public/js/steps.js).
  *
  * Everything is checked against a fixed list, so no name, number or sentence can
  * end up here. Read the totals with scripts/page-report.js.
@@ -18,6 +18,7 @@ const EVENTS = {
     "callback",
     "cancelled",
     "not-booked",
+    "not-confirmed",
     "not-passed-on",
     "nothing",
     "not-heard",
@@ -31,7 +32,11 @@ const VISIT = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /** The event as it may be stored, or null when anything in it is not on the list. */
 function readEvent({ event, outcome, page, lang, visit } = {}) {
-  if (!Object.hasOwn(EVENTS, String(event)) || !PAGES.includes(page))
+  if (
+    typeof event !== "string" ||
+    !Object.hasOwn(EVENTS, event) ||
+    !PAGES.includes(page)
+  )
     return null;
   if (outcome != null && !EVENTS[event].includes(outcome)) return null;
   return {
@@ -39,7 +44,7 @@ function readEvent({ event, outcome, page, lang, visit } = {}) {
     page,
     outcome: outcome ?? null,
     lang: lang === "es" ? "es" : "en",
-    visit: VISIT.test(String(visit)) ? visit : null,
+    visit: typeof visit === "string" && VISIT.test(visit) ? visit : null,
   };
 }
 

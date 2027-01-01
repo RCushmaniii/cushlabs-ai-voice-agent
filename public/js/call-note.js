@@ -3,7 +3,7 @@
  *
  * It is built from what Mike asked our server to do, in order, and what the
  * server answered. Only an answer proves anything. The sentences matched here
- * are the ones in services/practice.js, and test/call-note.test.js runs the real
+ * are the ones in services/practice.js, and test/practice.test.js runs the real
  * ones through this file.
  */
 
@@ -36,6 +36,7 @@ export function buildNote(calls, answers) {
   let booking = null; // confirmed and still standing
   let cancelled = null;
   let refused = null; // the last booking that did not go through
+  let unsure = false; // asked to cancel, and no answer came back
   let lead = null;
   let leadSaved = false;
 
@@ -47,11 +48,15 @@ export function buildNote(calls, answers) {
         booking = { ...details, when }; // the server's time, not the one asked for
         cancelled = null;
         refused = null;
+        unsure = false;
       } else refused = details;
     } else if (name === "cancel_booking" && CANCELLED.test(answer)) {
       cancelled = booking;
       booking = null;
       refused = null;
+      unsure = false;
+    } else if (name === "cancel_booking" && !answer) {
+      unsure = true;
     } else if (name === "save_lead") {
       const saved = SAVED.test(answer);
       // A later failure does not undo details that were already passed on.
@@ -68,6 +73,19 @@ export function buildNote(calls, answers) {
     ["Request", visit?.request || lead?.interest],
   ];
 
+  const withCancelled = cancelled
+    ? [...person, ["Cancelled", cancelled.when]]
+    : person;
+
+  if (booking && unsure) {
+    return {
+      status: "Not confirmed",
+      rows: [...person, ["Was booked for", booking.when]],
+      next: "Check whether this visit was cancelled",
+      small:
+        "Mike asked to cancel it, but the page got no confirmation. So the note doesn't claim either one.",
+    };
+  }
   if (booking) {
     return {
       status: "Booked",
@@ -80,7 +98,7 @@ export function buildNote(calls, answers) {
   if (lead && leadSaved) {
     return {
       status: "Callback needed",
-      rows: cancelled ? [...person, ["Cancelled", cancelled.when]] : person,
+      rows: withCancelled,
       next: "Call the homeowner back",
       small:
         "No appointment is on the calendar, so the note doesn't claim one.",
@@ -89,7 +107,7 @@ export function buildNote(calls, answers) {
   if (lead) {
     return {
       status: "Not passed on",
-      rows: person,
+      rows: withCancelled,
       next: "Nothing reached the office",
       small:
         "Mike took these details, but the page got no confirmation that they were saved. So the note doesn't say anyone will call.",

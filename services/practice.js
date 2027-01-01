@@ -8,7 +8,7 @@
  *
  * The page (public/js/call-note.js) decides what to show from how these answers
  * begin: "The appointment is booked for", "The booking is cancelled" and
- * "Lead saved". test/call-note.test.js runs the real answers through it.
+ * "Lead saved". test/practice.test.js runs the real answers through it.
  */
 
 const { wallClock, instantAt } = require("./clock");
@@ -20,6 +20,7 @@ const TIMES = [9 * 60, 10 * 60 + 30, 13 * 60, 14 * 60 + 30, 16 * 60];
 const DAYS_OFFERED = 7;
 const NOTICE_MS = 3 * 3600000;
 const DAY_MS = 86400000;
+const HOLIDAYS = ["01-01", "07-04", "12-25"];
 
 const calls = hourlyMap(); // call id -> { booking, answers by tool call id }
 
@@ -44,6 +45,7 @@ function openings(now = new Date()) {
     const day = new Date(today + i * DAY_MS);
     if ([0, 6].includes(day.getUTCDay())) continue;
     const date = day.toISOString().slice(0, 10);
+    if (HOLIDAYS.includes(date.slice(5))) continue;
     const number = day.getTime() / DAY_MS;
     const taken = [number % 5, (number + 2) % 5];
     const times = TIMES.filter((_, slot) => !taken.includes(slot))
@@ -54,6 +56,20 @@ function openings(now = new Date()) {
   return days;
 }
 
+const timeOf = (instant) =>
+  instant.toLocaleTimeString("en-US", {
+    timeZone: ZONE,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+/** "2027-01-07T13:00:00-05:00", the form the model has to send back. */
+function isoLocal(instant) {
+  const { date, offset } = wallClock(instant, ZONE);
+  const clock = instant.toLocaleTimeString("en-GB", { timeZone: ZONE });
+  return `${date}T${clock}${offset}`;
+}
+
 const describe = ({ date, times }) => {
   const label = times[0].toLocaleDateString("en-US", {
     timeZone: ZONE,
@@ -61,14 +77,7 @@ const describe = ({ date, times }) => {
     month: "long",
     day: "numeric",
   });
-  const clock = times.map((t) =>
-    t.toLocaleTimeString("en-US", {
-      timeZone: ZONE,
-      hour: "numeric",
-      minute: "2-digit",
-    }),
-  );
-  return `${label} [${date}, offset ${wallClock(times[0], ZONE).offset}]: ${clock.join(", ")}`;
+  return `${label} [${date}, offset ${wallClock(times[0], ZONE).offset}]: ${times.map(timeOf).join(", ")}`;
 };
 
 function checkAvailability() {
@@ -77,7 +86,7 @@ function checkAvailability() {
     `Open times, in Eastern time: ${days.map(describe).join(". ")}. ` +
     "Offer the two that best match what the caller asked for. If their day or time is not listed, say it is not open. You do not know why, so do not give a reason. " +
     "Never read the bracketed codes aloud. " +
-    `To book, send date_time with that day's date and offset, for example ${days[0].date}T10:30:00${wallClock(days[0].times[0], ZONE).offset} for 10:30 AM.`
+    `To book, send date_time with that day's date and offset, for example ${isoLocal(days[0].times[0])} for ${timeOf(days[0].times[0])}.`
   );
 }
 
@@ -90,13 +99,18 @@ function readTime(text) {
 }
 
 function bookAppointment(call, args) {
-  const { caller_name, caller_phone, caller_email, date_time } = args;
-  if (
-    !caller_name ||
-    !date_time ||
-    !(isPhone(caller_phone) || isEmail(caller_email))
-  ) {
-    return "NOT booked: a name, a complete phone number with area code and a time are needed. Ask for what is missing. Never fill in missing digits yourself.";
+  const {
+    caller_name,
+    caller_phone,
+    caller_email,
+    property_address,
+    date_time,
+  } = args;
+  // Before his instructions changed, Mike sent an email address and no street.
+  const reachable =
+    (isPhone(caller_phone) && property_address) || isEmail(caller_email);
+  if (!caller_name || !date_time || !reachable) {
+    return "NOT booked: a name, a complete phone number with area code, the property address and a time are needed. Ask for what is missing. Never fill in missing digits yourself.";
   }
   const wanted = readTime(String(date_time));
 
@@ -145,10 +159,12 @@ async function saveLead(ctx, args) {
     { caller_name, interest, contact_info, property_address },
   );
   if (/^(Lead saved|The details are saved|A message was sent)/.test(answer)) {
-    return "Lead saved. Say the details are written down for the office. This is a demo company, so say once in this call that nobody will really call or come out. Do not give a time for a callback.";
+    return "Lead saved. Say the details are written down for the office. This is a demo company, so say once in this call that no roofer will really call or come out. Do not give a time for a callback.";
   }
-  if (answer.startsWith("NOT saved:")) return answer;
-  return "NOT confirmed: the details may not have been saved. Say plainly that you could not pass them on. Do not promise that anyone will call.";
+  if (answer.startsWith("NOT saved:")) {
+    return "NOT saved: the phone number is incomplete. Ask for the full number with area code, read it back, then call save_lead again. Never fill in missing digits yourself.";
+  }
+  return "NOT confirmed: the details may not have been saved. Say plainly that you could not pass them on. Do not promise that anyone will call, and do not try again. If it is urgent, repeat that they should call a local company now.";
 }
 
 /**

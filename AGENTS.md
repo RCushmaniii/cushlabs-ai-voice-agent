@@ -54,7 +54,8 @@ Production AI voice agent platform for lead qualification, appointment booking, 
 cushlabs-ai-voice-agent/
 ├── server.js               # Express app entry point
 ├── routes/
-│   └── webhook.js          # Vapi webhook handlers
+│   ├── webhook.js          # Vapi webhook handlers
+│   └── events.js           # Counts page steps
 ├── services/
 │   ├── businesses.js       # Which business a call belongs to, and its settings
 │   ├── requests.js         # Booking, cancelling, leads: what the assistant may claim
@@ -63,6 +64,7 @@ cushlabs-ai-voice-agent/
 │   ├── recovery.js         # Finishes what a call could not
 │   ├── calls.js            # Accounts for finished calls and minutes
 │   ├── calendar.js         # Google Calendar integration
+│   ├── clock.js            # Instants to and from a zone's clock
 │   ├── db.js               # Neon Postgres client
 │   └── redis.js            # Upstash Redis session cache (REST)
 ├── data/                   # Static data files

@@ -11,7 +11,6 @@ import {
   visitorZone,
   zoneName,
 } from "/js/booking-time.js";
-import { track } from "/js/track.js";
 
 const API = "https://cushlabs-booking.rcushmaniii.workers.dev";
 const TURNSTILE_SITE_KEY = "0x4AAAAAAEd5s8vq_9kAXJdO"; // public, same widget as cushlabs.ai
@@ -33,7 +32,7 @@ const TEXT = {
     time: "Pick a day and a time first.",
     human:
       "We're still checking that you're human. Wait a moment, then try again.",
-    tick: "Tick the box above to show you're human, then try again.",
+    tick: "Check the box above to show you're human, then try again.",
     blocked:
       "The security check didn't load, so this page can't book the call.",
     taken: "Someone just booked that time. Pick another one.",
@@ -71,6 +70,16 @@ const TEXT = {
 };
 const say = (key) => TEXT[lang()][key];
 
+// Ad blockers can refuse this file, and booking has to work without it.
+let track = () => {};
+import("/js/steps.js")
+  .then((steps) => {
+    track = steps.track;
+    const from = new URLSearchParams(location.search).get("from");
+    track("consultation_opened", from === "roofing" ? "roofing" : "other");
+  })
+  .catch(() => {});
+
 const today = new Date();
 let day = dayKey(today);
 let time = null;
@@ -100,18 +109,20 @@ function showStep(step) {
   $("schedule").scrollIntoView({ block: "start" });
 }
 
+function whatsappLink() {
+  const link = document.createElement("a");
+  link.href = WHATSAPP;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = say("whatsapp");
+  return link;
+}
+
 /** An error stays until the next try; `contact` adds another way to reach Robert. */
 function showError(message, { contact = false } = {}) {
   const box = $("formError");
   box.textContent = message;
-  if (contact) {
-    const link = document.createElement("a");
-    link.href = WHATSAPP;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = say("whatsapp");
-    box.append(" ", link);
-  }
+  if (contact) box.append(" ", whatsappLink());
   box.classList.toggle("visible", Boolean(message));
 }
 
@@ -209,16 +220,23 @@ function pickDay(key) {
 
 /* ---------- Times ---------- */
 
-function slotMessage(text, retry) {
+let message = null; // what stands where the times would be: loading, none, unavailable
+
+function slotMessage(key) {
+  message = key;
   const note = document.createElement("p");
   note.className = "slots-note";
-  note.textContent = text;
-  if (retry) {
+  note.textContent = say(key);
+  if (key === "unavailable") {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = say("retry");
-    button.addEventListener("click", loadSlots);
-    note.append(" ", button);
+    button.addEventListener("click", async () => {
+      await loadSlots();
+      // The button that had the focus is gone.
+      $("timeSlots").querySelector("button")?.focus();
+    });
+    note.append(" ", button, " ", whatsappLink());
   }
   $("timeSlots").replaceChildren(note);
 }
@@ -226,7 +244,7 @@ function slotMessage(text, retry) {
 async function loadSlots() {
   const asked = day;
   slots = [];
-  slotMessage(say("loading"));
+  slotMessage("loading");
   try {
     const response = await fetch(`${API}/slots/${asked}`);
     const answer = await response.json();
@@ -237,12 +255,13 @@ async function loadSlots() {
   } catch (error) {
     if (asked !== day) return;
     console.error("[Booking] Could not load times:", error);
-    slotMessage(say("unavailable"), true);
+    slotMessage("unavailable");
   }
 }
 
 function drawSlots() {
-  if (!slots.length) return slotMessage(say("none"));
+  if (!slots.length) return slotMessage("none");
+  message = null;
   $("timeSlots").replaceChildren(
     ...slots.map((slot) => {
       const button = document.createElement("button");
@@ -266,6 +285,12 @@ function drawSlots() {
 
 function drawChosen() {
   if (time) $("chosenTime").textContent = slotSentence(day, time, zone, lang());
+}
+
+function drawSummary() {
+  if (!time) return;
+  $("summaryDatetime").textContent = slotSentence(day, time, zone, lang());
+  $("summaryTimezone").textContent = zoneName(day, zone, lang());
 }
 
 /* ---------- Human check ---------- */
@@ -357,6 +382,8 @@ async function book() {
     sending = false;
     button.disabled = false;
     button.textContent = say("confirm");
+    // Disabling it took the focus away.
+    if ($("formError").textContent) button.focus();
   }
 }
 
@@ -390,8 +417,7 @@ async function send({ name, email, phone }) {
 
   // A real booking has an event behind it.
   if (answer.ok && answer.eventId) {
-    $("summaryDatetime").textContent = slotSentence(day, time, zone, lang());
-    $("summaryTimezone").textContent = zoneName(day, zone, lang());
+    drawSummary();
     $("summaryName").textContent = name;
     $("summaryEmail").textContent = email;
     $("summaryPhone").textContent = phone;
@@ -424,8 +450,10 @@ async function send({ name, email, phone }) {
 document.addEventListener("cushlabs:language", () => {
   drawCalendar();
   drawDay();
-  if (slots.length) drawSlots();
+  if (message) slotMessage(message);
+  else drawSlots();
   drawChosen();
+  drawSummary();
   showError("");
   $("slotError").textContent = "";
   $("confirmBooking").textContent = say(sending ? "sending" : "confirm");
@@ -445,9 +473,14 @@ $("detailsForm").addEventListener("submit", (event) => {
 
 /** Open on the first day with a free time, this month or next. */
 async function start() {
+  $("confirmBooking").textContent = say("confirm");
+  for (const field of [$("bookingName"), $("bookingEmail")])
+    field.addEventListener("input", () =>
+      field.removeAttribute("aria-invalid"),
+    );
   drawCalendar();
   drawDay();
-  slotMessage(say("loading"));
+  slotMessage("loading");
   for (const ahead of [0, 1]) {
     const month = new Date(today.getFullYear(), today.getMonth() + ahead, 1);
     const days = await loadMonth(dayKey(month).slice(0, 7));
@@ -461,9 +494,3 @@ async function start() {
   return pickDay(day);
 }
 start();
-track(
-  "consultation_opened",
-  new URLSearchParams(location.search).get("from") === "roofing"
-    ? "roofing"
-    : "other",
-);

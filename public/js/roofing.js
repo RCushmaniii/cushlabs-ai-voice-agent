@@ -4,7 +4,10 @@
  *  - the live demo with Mike: pick a request, talk, then see what he wrote down
  */
 import { buildNote, noteOutcome } from "/js/call-note.js";
-import { track } from "/js/track.js";
+
+// Ad blockers can refuse this file, and the page has to work without it.
+let track = () => {};
+import("/js/steps.js").then((steps) => (track = steps.track)).catch(() => {});
 
 const $ = (id) => document.getElementById(id);
 const clock = (s) =>
@@ -262,7 +265,7 @@ try {
   const [{ default: VapiModule }, english, spanish] = await Promise.all([
     import("https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm"),
     assistant("en"),
-    assistant("es"),
+    assistant("es").catch(() => null), // the English call still works
   ]);
   const Vapi = VapiModule.default || VapiModule;
   const vapi = new Vapi(english.publicKey);
@@ -307,11 +310,12 @@ try {
     const ended =
       /meeting has ended|ejected/i.test(error?.errorMsg || "") ||
       error?.error?.error?.type === "ejected";
-    if (ended) return finish();
+    // A call that breaks off after Mike wrote something still has a note.
+    if (ended || (timer && filed.length)) return finish();
     console.error("[Roofing] Vapi error:", error);
-    timer = null;
     track("call_failed");
     backToStart(NOT_CONNECTED);
+    timer = null;
   });
 
   startButton.addEventListener("click", async () => {

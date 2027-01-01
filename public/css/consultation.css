@@ -117,7 +117,6 @@ h1 {
 }
 .calendar-day {
   aspect-ratio: 1;
-  min-height: 40px;
   width: 100%;
   border: 1.5px solid transparent;
   border-radius: 10px;
@@ -134,7 +133,6 @@ h1 {
 }
 .calendar-day:disabled {
   background: none;
-  color: #73797480;
   color: #767c77;
   font-weight: 400;
   text-decoration: line-through;
@@ -298,6 +296,14 @@ footer.page {
 @media (max-width: 1060px) {
   .when {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 350px) {
+  .brand span {
+    display: none;
+  }
+  #schedule {
+    padding-inline: 0.8rem;
   }
 }
 @media (max-width: 860px) {

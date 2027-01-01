@@ -4,7 +4,7 @@
  * It sends the step's name, the page, the language, one word about the outcome
  * and a random number that lasts until the tab closes. Never anything the
  * visitor said or typed. Nothing here may break or slow a page, so every
- * failure is ignored.
+ * failure is ignored, and pages load this file in a way that survives a blocker.
  */
 
 function visitId() {
@@ -30,7 +30,7 @@ export function track(event, outcome) {
       body: JSON.stringify({
         event,
         outcome,
-        page: location.pathname,
+        page: location.pathname.replace(/(\.html|\/)$/, ""),
         lang: document.documentElement.lang,
         visit: visitId(),
       }),

@@ -247,6 +247,15 @@ describe("Mike", () => {
     }
   });
 
+  it("keeps no leftover tool that could reach a real calendar", () => {
+    const old = { ...live(), tools: [{ type: "endCall" }, { type: "function", function: { name: "qualify_lead" } }] };
+    for (const name of mikes) {
+      assert.deepEqual(toolNames(buildModel(old, WEB_ASSISTANTS[name])), [
+        "endCall", "check_availability", "book_appointment", "cancel_booking", "save_lead",
+      ]);
+    }
+  });
+
   it("speaks Mexican Spanish", () => {
     assert.doesNotMatch(
       prompt(buildModel(live(), WEB_ASSISTANTS[mikes[1]])),

@@ -151,6 +151,19 @@ describe("the practice calendar", () => {
         await call.tool("book_appointment", visit(second)),
         /It replaces the one on/,
       );
+      const day = second.toLocaleString("en-US", {
+        timeZone: "America/New_York",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+      const [number, clock] =
+        day.split(" at ").length > 1 ? day.split(" at ") : day.split(", ");
+      const shown = row(call.note(), "Booked for");
+      assert.ok(
+        shown.includes(number) && shown.includes(clock),
+        `${shown} | ${day}`,
+      );
       assert.match(
         await call.tool("cancel_booking"),
         /^The booking is cancelled/,
@@ -208,6 +221,20 @@ describe("the practice calendar", () => {
     );
     assert.equal(call.note().status, "Booked");
     assert.match(row(call.note(), "Booked for"), /Eastern time$/);
+  });
+
+  it("gives an example that can really be booked", async () => {
+    const call = phone();
+    const [, example] = /for example (\S+) for/.exec(
+      await call.tool("check_availability"),
+    );
+    assert.match(
+      await call.tool(
+        "book_appointment",
+        visit(new Date(), { date_time: example }),
+      ),
+      /^The appointment is booked/,
+    );
   });
 
   it("asks for a complete phone number", async () => {
@@ -283,6 +310,30 @@ describe("the note after a call", () => {
       "Thursday, January 7 at 1:00 PM Eastern time",
     );
     assert.equal(note([], {}), null);
+  });
+
+  it("claims nothing when a cancellation gets no answer", async () => {
+    const booked = {
+      id: "1",
+      name: "book_appointment",
+      details: visit(new Date()),
+    };
+    const answers = {
+      1: "The appointment is booked for Thursday, January 7 at 1:00 PM Eastern time. x",
+    };
+    const filed = [booked, { id: "2", name: "cancel_booking", details: {} }];
+    assert.equal(note(filed, answers).status, "Not confirmed");
+    answers[2] = "NOT cancelled: x";
+    assert.equal(note(filed, answers).status, "Booked");
+  });
+
+  it("asks for the area code, never for an email", async () => {
+    const answer = await phone().tool("save_lead", {
+      ...lead,
+      contact_info: "555-0142",
+    });
+    assert.match(answer, /^NOT saved: .*area code/);
+    assert.doesNotMatch(answer, /email/i);
   });
 
   it("shows a new booking made after a cancellation", async () => {
