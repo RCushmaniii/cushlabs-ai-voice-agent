@@ -17,20 +17,21 @@ for it. Verified against this codebase and the live box on arrival.
 
 ---
 
-- [ ] **Mike told a caller "The roof damage isn't too bad."** He had not seen the roof and the caller had
-      not said it. Seen once, on the live `/roofing` test call of 2026-12-31 (`01a2ce7e`). It may be a
-      clipped "hopefully"; the stored text does not settle it. _Blocks:_ nothing today, but a roofer
-      watching the demo would notice. _Fix:_ a rule in `services/web-assistants.js` against judging damage,
-      then deploy and run `sync-assistants.js`. _Closes when:_ a live storm-damage call has no such remark.
+- [ ] **No real booking has been made from the rebuilt `/consultation` page.** Every step up to the human
+      check works on the live page. Only Robert can tick that box. A test booking is filled in, in Chrome.
+      _Blocks:_ sending prospects there with full confidence. _Closes when:_ a test booking is on the
+      calendar with the right time, phone and source, and has been deleted.
 
-- [ ] **James, Sophia, Mike and David have not booked in a test.** Only Clara has (typed chat in both
-      languages, and a voice call by Robert in English). The others received the same tools and rules
-      from `services/web-assistants.js`. _Blocks:_ showing those demos as booking demos.
-      _Closes when:_ one call per persona and language books at the hour the caller was told.
+- [ ] **James, Sophia and David have not booked in a test.** Clara and both Mikes have. _Blocks:_ showing
+      those three as booking demos. _Closes when:_ one call per persona and language books at the hour the
+      caller was told.
 
-- [ ] **The new `/roofing` page has not been tried on an iPhone or Safari, and nobody has booked from it.**
-      A callback request was checked on a live call. _Blocks:_ showing it to a roofer on their own phone.
-      _Closes when:_ one iPhone call works, and one booking shows "Booked" and is then cancelled.
+- [ ] **`/roofing` has not been tried on an iPhone or Safari.** _Blocks:_ showing it to a roofer on their own
+      phone. _Closes when:_ one iPhone call works.
+
+- [ ] **Private demo links always use Eastern time.** Found 2026-12-31 with a made-up Austin company. Mike
+      does not say the zone, but the note shows "Eastern time". _Blocks:_ nothing for Georgia prospects.
+      _Closes when:_ a link can carry its own time zone, or every prospect is in the Eastern zone.
 
 - [ ] **Booking works for one business only: CushLabs.** _Update 2026-12-31: the code for steps 1 to 3 is live
       (#98) and was tested with two fictional businesses, but no second business is switched on. The
@@ -46,6 +47,9 @@ for it. Verified against this codebase and the live box on arrival.
       first client are in `docs/CLIENT-DELIVERY.md`.
 
 ---
+
+_Closed 2026-12-31: Mike judging damage he cannot see. His new instructions forbid it, and three live
+storm-damage calls that night (two on `/roofing` in English, one in Spanish) had no such remark._
 
 _Released 2026-12-31: the `/roofing` redesign (#103), deployed as `ce31d2c`. One real call on the live page
 (142 seconds, $0.25) showed the running transcript, and the note came out right: name, number, address,
@@ -113,6 +117,53 @@ genuine run, never to merge past it. Re-run on the same HEAD went green in 21s; 
 suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
+
+## Session: 2026-12-31, night (the roofing review, built and live)
+
+**Outcome:** Every item in the outside review of `/roofing` is live, except more industry pages (put off on
+purpose). #106 to #111 are deployed and the assistants are synced. One test booking waits for Robert.
+
+### Accomplished
+
+- **Booking page** repaired (#106, #107) and rebuilt in the roofing look (#109).
+- **Practice calendar** for Mike (#109). He can no longer reach Robert's real calendar.
+- **Mike's instructions** rewritten in English and Spanish (#109, #110).
+- **`/roofing`**: an accurate office note, six scenarios, free-trial and founder sections, and a new sample
+  call in which Mike books the visit (#109, #111).
+- **Page counter** (`page_events`) and **private prospect links** (`/demo/<code>`) (#109, #110).
+- **Feature team** of 12 review-only specialists (#108). Reviews ran on Fable.
+
+### Checked on the live site
+
+- Ten text conversations with Mike, then four voice calls: two English and one Spanish on `/roofing`, and one
+  on a private link. Each note matched what was said. The events were counted.
+- Robert's calendar, 2026-12-31 to 2027-01-15, holds nothing from these calls. Lead alerts arrived with the
+  address.
+
+### Decisions Made
+
+- No price on `/roofing` yet. More industry pages wait until this one brings in conversations.
+- The sample is now one real call with both sides as recorded. David is still disclosed as a computer voice.
+
+### Lessons Learned
+
+- **Vapi adds its own filler when a tool has no start message.** An empty `request-start` message silences it.
+- **Vapi fills in `{{...}}` and `{% if %}` in a prompt at the start of a call.** Tested in a separate chat
+  before the live assistant was changed.
+- **The private key cannot start a web call (401).** Use `POST /call` with the `vapi.websocket` transport.
+- **Test notes email Robert.** Six made-up callers reached his inbox that night.
+
+### Rolling back
+
+Restore Mike's old instructions first, then the old image. New Mike on old code could book the real calendar.
+The restore script is in Robert's `.claude/plans/mike-backup-2026-12-31/`. The scripts and voice clips for
+live test calls are in `.claude/plans/mike-live-call-tools/`.
+
+### Immediate Next Steps
+
+1. Finish the test booking (revenue: this is the page that turns a roofer into a conversation).
+2. Try one call from an iPhone.
+3. Make private links for the first few real roofers and start the conversations.
 
 ## Session: 2026-12-31, evening (roofing page redesigned and live, lessons written down)
 
