@@ -47,7 +47,7 @@ app.use((req, res, next) => {
       // Vapi's Web SDK runs on Daily.co's WebRTC stack. Daily's call-object mode evaluates its
       // fetched call-machine bundle via eval() → 'unsafe-eval' is required (Vapi doesn't expose
       // Daily's avoidEval option). blob: for worker bundles, *.daily.co for hosted assets.
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net https://vitals.cushlabs.ai https://*.daily.co",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net https://vitals.cushlabs.ai https://*.daily.co https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob:",
@@ -58,7 +58,7 @@ app.use((req, res, next) => {
       "connect-src 'self' https://*.vapi.ai https://*.daily.co https://*.pluot.blue https://*.sentry.io https://cdn.jsdelivr.net https://vitals.cushlabs.ai https://cushlabs-booking.rcushmaniii.workers.dev wss:",
       "media-src 'self' blob: https://*.daily.co https://*.pluot.blue",
       "worker-src 'self' blob:", // Daily spawns audio-processing workers from blob URLs
-      "frame-src 'none'",
+      "frame-src https://challenges.cloudflare.com", // the human check on /consultation
     ].join("; "),
   );
   next();
