@@ -223,6 +223,32 @@ describe("the practice calendar", () => {
     assert.match(row(call.note(), "Booked for"), /Eastern time$/);
   });
 
+  it("is closed on fixed holidays", () => {
+    for (const day of ["2027-12-24", "2027-12-31"]) {
+      const dates = openings(new Date(`${day}T12:00Z`)).map(({ date }) => date);
+      assert.ok(!dates.includes("2027-12-25") && !dates.includes("2028-01-01"));
+    }
+    const dates = openings(new Date("2026-12-31T12:00Z")).map(
+      ({ date }) => date,
+    );
+    assert.equal(dates[1], "2027-01-04", "New Year's Day is a Friday");
+  });
+
+  it("needs an address, and has no other tools", async () => {
+    const call = phone();
+    const answer = await call.tool(
+      "book_appointment",
+      visit(times()[0], { property_address: "" }),
+    );
+    assert.match(answer, /^NOT booked: .*address/);
+    const other = await call.tool("qualify_lead", {
+      user_name: "x",
+      contact_info: "404-555-0142",
+    });
+    assert.match(other, /Nothing was done/);
+    assert.equal(emails.length, 0);
+  });
+
   it("gives an example that can really be booked", async () => {
     const call = phone();
     const [, example] = /for example (\S+) for/.exec(

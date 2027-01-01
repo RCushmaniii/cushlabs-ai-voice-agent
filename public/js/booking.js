@@ -119,11 +119,14 @@ function whatsappLink() {
 }
 
 /** An error stays until the next try; `contact` adds another way to reach Robert. */
-function showError(message, { contact = false } = {}) {
+let error = null; // what the form is saying now, as [key, options]
+
+function showError(key, { contact = false } = {}) {
+  error = key && [key, { contact }];
   const box = $("formError");
-  box.textContent = message;
+  box.textContent = key ? say(key) : "";
   if (contact) box.append(" ", whatsappLink());
-  box.classList.toggle("visible", Boolean(message));
+  box.classList.toggle("visible", Boolean(key));
 }
 
 /* ---------- Calendar ---------- */
@@ -274,7 +277,7 @@ function drawSlots() {
         drawSlots();
         drawChosen();
         $("slotError").textContent = "";
-        showError("");
+        showError(null);
         track("time_chosen");
         showStep(2);
       });
@@ -319,9 +322,7 @@ function startHumanCheck(tries = 0) {
       checkFailed = false;
       mustTick = false;
       // Only a message about the check itself is out of date now.
-      const shown = $("formError").textContent;
-      if ([say("human"), say("tick")].some((text) => shown.startsWith(text)))
-        showError("");
+      if (["human", "tick"].includes(error?.[0])) showError(null);
     },
     "before-interactive-callback": () => {
       mustTick = true;
@@ -359,16 +360,16 @@ async function book() {
     wrong = [email, "email"];
   if (wrong) {
     wrong[0].setAttribute("aria-invalid", "true");
-    showError(say(wrong[1]));
+    showError(wrong[1]);
     return wrong[0].focus();
   }
   if (!humanProof) {
-    if (mustTick && !checkFailed) return showError(say("tick"));
-    return showError(say(checkFailed ? "blocked" : "human"), { contact: true });
+    if (mustTick && !checkFailed) return showError("tick");
+    return showError(checkFailed ? "blocked" : "human", { contact: true });
   }
 
   sending = true;
-  showError("");
+  showError(null);
   const button = $("confirmBooking");
   button.disabled = true;
   button.textContent = say("sending");
@@ -412,7 +413,7 @@ async function send({ name, email, phone }) {
   } catch (error) {
     console.error("[Booking] No answer:", error);
     renewHumanCheck();
-    return showError(say("unknown"), { contact: true });
+    return showError("unknown", { contact: true });
   }
 
   // A real booking has an event behind it.
@@ -441,7 +442,7 @@ async function send({ name, email, phone }) {
   let reason = "failed";
   if (response.status === 429) reason = "busy";
   else if (response.status >= 500 || answer.ok) reason = "unknown";
-  showError(say(reason), { contact: true });
+  showError(reason, { contact: true });
 }
 
 /* ---------- Start ---------- */
@@ -454,7 +455,7 @@ document.addEventListener("cushlabs:language", () => {
   else drawSlots();
   drawChosen();
   drawSummary();
-  showError("");
+  if (error) showError(...error);
   $("slotError").textContent = "";
   $("confirmBooking").textContent = say(sending ? "sending" : "confirm");
 });

@@ -203,8 +203,12 @@ async function handleFunctionCall(message, res) {
     else console.log(`[Vapi] Function call: ${functionCall.name} | business: ${business.id}`);
 
     // Mike books on a practice calendar. Only a demo can be labelled as his.
-    if (business.isDemo && demo === DEMO_LABELS.trades && PRACTICE_TOOLS.has(functionCall.name)) {
-        return reply(await practise(functionCall.name, ctx, args));
+    if (business.isDemo && demo === DEMO_LABELS.trades) {
+        return reply(
+            PRACTICE_TOOLS.has(functionCall.name)
+                ? await practise(functionCall.name, ctx, args)
+                : 'That is not available. Nothing was done.',
+        );
     }
 
     const handler = HANDLERS[functionCall.name];
