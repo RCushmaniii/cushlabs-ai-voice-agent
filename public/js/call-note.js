@@ -27,6 +27,15 @@ function spokenTime(iso) {
   return `${time} Eastern time`;
 }
 
+/** 4045550142 as (404) 555-0142. Anything else is shown as it was given. */
+function readable(contact) {
+  const [, area, first, last] =
+    /^\+?1?(\d{3})(\d{3})(\d{4})$/.exec(
+      String(contact || "").replace(/[\s().-]/g, ""),
+    ) || [];
+  return last ? `(${area}) ${first}-${last}` : contact;
+}
+
 /**
  * @param {{id: string, name: string, details: object}[]} calls  in the order Mike made them
  * @param {Record<string, string>} answers  our server's answer to each, by id
@@ -68,7 +77,7 @@ export function buildNote(calls, answers) {
   const visit = booking || cancelled || refused;
   const person = [
     ["Caller", visit?.caller_name || lead?.caller_name],
-    ["Phone", visit?.caller_phone || lead?.contact_info],
+    ["Phone", readable(visit?.caller_phone || lead?.contact_info)],
     ["Address", visit?.property_address || lead?.property_address],
     ["Request", visit?.request || lead?.interest],
   ];
