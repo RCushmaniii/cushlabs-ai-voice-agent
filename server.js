@@ -53,8 +53,9 @@ app.use((req, res, next) => {
       "img-src 'self' data: blob:",
       // Per Daily's CSP guide: *.daily.co = signaling/assets, *.pluot.blue = media/TURN relays,
       // broad wss: = TURN-over-WebSocket relays on dynamic hosts (else calls time out at join).
+      // cushlabs-booking = open times and bookings on /consultation.
       // *.sentry.io = Vapi/Daily telemetry; cdn.jsdelivr.net = SDK sourcemap fetches.
-      "connect-src 'self' https://*.vapi.ai https://*.daily.co https://*.pluot.blue https://*.sentry.io https://cdn.jsdelivr.net https://vitals.cushlabs.ai wss:",
+      "connect-src 'self' https://*.vapi.ai https://*.daily.co https://*.pluot.blue https://*.sentry.io https://cdn.jsdelivr.net https://vitals.cushlabs.ai https://cushlabs-booking.rcushmaniii.workers.dev wss:",
       "media-src 'self' blob: https://*.daily.co https://*.pluot.blue",
       "worker-src 'self' blob:", // Daily spawns audio-processing workers from blob URLs
       "frame-src 'none'",
