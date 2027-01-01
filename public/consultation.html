@@ -978,6 +978,9 @@
             selectedDate.setHours(0, 0, 0, 0);
         }
 
+        // Open on the month of the selected day, which can be the next month.
+        currentDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+
         // Render day headers
         var dayHeadersEl = document.getElementById('dayHeaders');
         dayNames.forEach(function(d) {
