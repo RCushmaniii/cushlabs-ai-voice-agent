@@ -376,3 +376,18 @@ describe("the note after a call", () => {
     assert.equal(call.note().status, "Booked");
   });
 });
+
+describe("the phone number on the note", () => {
+  it("is easy to read, and is never changed when it is not a US number", () => {
+    const shown = (contact_info) =>
+      Object.fromEntries(
+        note([{ id: "1", name: "save_lead", details: { contact_info } }], {
+          1: "Lead saved.",
+        }).rows,
+      ).Phone;
+    assert.equal(shown("4045550142"), "(404) 555-0142");
+    assert.equal(shown("+1 404-555-0142"), "(404) 555-0142");
+    assert.equal(shown("+52 33 1234 5678"), "+52 33 1234 5678");
+    assert.equal(shown("dana@example.com"), "dana@example.com");
+  });
+});

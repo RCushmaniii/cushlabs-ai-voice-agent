@@ -15,13 +15,13 @@ const clock = (s) =>
 
 /* ---------- Sample call ---------- */
 
-const LENGTH = 90.6;
+const LENGTH = 86.0;
 // Loudness of the recording itself, so the picture matches the sound.
 const PEAKS = [
-  94, 89, 58, 52, 86, 70, 64, 57, 73, 79, 70, 64, 84, 49, 67, 39, 58, 68, 42,
-  81, 70, 67, 33, 51, 82, 89, 47, 65, 38, 65, 81, 100, 88, 67, 46, 54, 51, 71,
-  68, 42, 55, 79, 85, 49, 37, 67, 71, 59, 82, 47, 44, 76, 54, 42, 88, 81, 68,
-  63, 61, 40, 30, 43, 70, 80,
+  68, 63, 52, 23, 54, 75, 92, 68, 51, 79, 51, 66, 43, 70, 79, 79, 75, 74, 46,
+  76, 46, 57, 71, 51, 71, 52, 33, 74, 27, 55, 84, 66, 87, 24, 89, 82, 79, 79,
+  76, 40, 40, 100, 67, 63, 63, 51, 92, 39, 74, 18, 77, 76, 41, 78, 69, 56, 49,
+  45, 23, 51, 71, 71, 58, 42,
 ];
 
 const audio = $("audio");
@@ -59,7 +59,7 @@ function draw() {
     fact.classList.toggle("waiting", started && at < Number(fact.dataset.at));
   }
   const saved = !started || at >= Number($("sampleNote").dataset.saved);
-  $("sampleStatus").textContent = saved ? "Callback needed" : "On the call";
+  $("sampleStatus").textContent = saved ? "Booked" : "On the call";
   $("sampleStatus").classList.toggle("busy", !saved);
 }
 
