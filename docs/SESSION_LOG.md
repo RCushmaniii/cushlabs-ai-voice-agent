@@ -28,7 +28,13 @@ for it. Verified against this codebase and the live box on arrival.
       from `services/web-assistants.js`. _Blocks:_ showing those demos as booking demos.
       _Closes when:_ one call per persona and language books at the hour the caller was told.
 
-- [ ] **Booking works for one business only: CushLabs.** `services/calendar.js` hard-codes one
+- [ ] **The new `/roofing` page has not been tried on an iPhone or Safari, and nobody has booked from it.**
+      A callback request was checked on a live call. _Blocks:_ showing it to a roofer on their own phone.
+      _Closes when:_ one iPhone call works, and one booking shows "Booked" and is then cancelled.
+
+- [ ] **Booking works for one business only: CushLabs.** _Update 2026-12-31: the code for steps 1 to 3 is live
+      (#98) and was tested with two fictional businesses, but no second business is switched on. The
+      description that follows is from before that release._ `services/calendar.js` hard-codes one
       Google calendar, one time zone, 9 to 5 hours, a 30-minute visit and one event title, for every
       assistant. `routes/webhook.js` uses the assistant ID as a label only, so a call from an
       assistant it cannot identify still books onto Robert's calendar. Harmless for demos.
@@ -108,6 +114,51 @@ suite was independently confirmed at 37/37 first._
 
 <!-- New entries go above this line -->
 
+## Session: 2026-12-31, evening (roofing page redesigned and live, lessons written down)
+
+**Outcome:** The redesigned `/roofing` is live (#103, `ce31d2c`) and passed one real call. Nothing is in flight.
+
+### Accomplished
+
+- `/roofing` rebuilt from Robert's concept images. The office note fills in as the sample call plays, and a
+  live call ends with the note Mike really wrote.
+- One real call checked from browser to inbox. Details are in the release note under Open Items.
+
+### Decisions Made
+
+- David keeps the "Daniel" voice: the sample is a stored MP3, so a retired voice cannot break it (Robert).
+- The team of 12 review-only specialists waits for the next big piece of work (Robert). The brief is saved in
+  Claude's private memory for this repo.
+- The homepage rebrand belongs in the main website's repo. The booking page concept is separate work.
+
+### Lessons Learned
+
+- **Estimate call cost from minutes.** 142 seconds cost $0.25, about 11 cents a minute. The estimate given to
+  Robert was 5 cents, taken from calls of a few seconds.
+- **A simulated voice service proves the page, not the conversation.** Every simulated case passed; the
+  real call is what exposed Mike's remark about the damage.
+- **Listen to what the assistant claims, not only what it files.** The note was correct while the speech was not.
+- **The public Vapi key works only on `https://voice.cushlabs.ai`.** A live call cannot be tested from
+  localhost. Load the live page in headless Chromium and replace `getUserMedia` with recorded clips.
+- **Tests that read page source break when code moves to another file.** Update them in the same commit.
+- **Images are cached for a year.** A changed image needs a new filename.
+- **Use only the two real mailboxes in tests.** Plus-addresses bounce.
+- **An "ok" from a form is not delivery.** Save first, email second, and report a refused email.
+
+### Immediate Next Steps
+
+Ordered by "don't break what is being shown to people", then closeness to revenue.
+
+- [ ] Stop Mike judging roof damage. Waiting for Robert's yes: it changes a live assistant and needs a paid call.
+- [ ] Try `/roofing` on an iPhone.
+- [ ] Name a first roofing client.
+
+### Technical Debt
+
+- GitHub lists 2 dependency advisories here (1 moderate, 1 low). Not opened this session.
+
+---
+
 ## Session: 2026-12-31 (Phase 1 and the roofing page released)
 
 **Outcome:** The client foundation and `/roofing` are live. No client is switched on.
@@ -131,7 +182,7 @@ suite was independently confirmed at 37/37 first._
 
 ### Immediate Next Steps
 
-- [ ] Put Robert's photo on `/roofing` in place of the drawing.
+- [x] Put Robert's photo on `/roofing` in place of the drawing (#103).
 
 ### Notes
 
